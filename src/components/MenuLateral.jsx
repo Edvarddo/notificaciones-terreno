@@ -1,57 +1,18 @@
-function MenuLateral({
-  abierto,
-  vistaConsulta,
-  onCerrar,
-  onIrConsulta,
-  onIrFormulario,
-  onIrMonitoreo,
-  vistaMonitoreo,
-}) {
-  if (!abierto) return null
+import { ClipboardList, History, Radio, UsersRound, CalendarDays } from 'lucide-react'
 
+export default function MenuLateral({ vistaConsulta, onIrConsulta, onIrFormulario, onIrMonitoreo, vistaMonitoreo, vistaUsuarios, vistaResumenMensual, onIrResumenMensual, esAdmin, estadoAdmin, onIrUsuarios }) {
   return (
-    <>
-      <div className="menu-backdrop" onClick={onCerrar} />
-      <aside className="menu-sidebar" aria-label="Menu principal">
-        <div className="menu-sidebar-header">
-          <span>Navegación</span>
-          <button type="button" className="menu-cerrar" aria-label="Cerrar menu" onClick={onCerrar}>
-            ×
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className={`menu-item ${!vistaConsulta ? 'menu-item-activo' : ''}`}
-          onClick={onIrFormulario}
-        >
-          Formulario principal
-        </button>
-
-        <button
-          type="button"
-          className={`menu-item ${vistaConsulta ? 'menu-item-activo' : ''}`}
-          onClick={onIrConsulta}
-        >
-          Consulta de notificaciones
-        </button>
-
-        {/* Removed: Descarga CSV por fecha - moved into ConsultaHistorico */}
-
-        <button
-          type="button"
-          className={`menu-item ${vistaMonitoreo ? 'menu-item-activo' : ''}`}
-          onClick={onIrMonitoreo}
-        >
-          Monitoreo en vivo (solo web)
-        </button>
-
-        <div className="menu-sidebar-footer">
-          <p>Acceso rápido sin interferir con el formulario.</p>
-        </div>
-      </aside>
-    </>
+    <aside className="app-nav-sidebar" aria-label="Navegación principal">
+      <div className="app-nav-brand"><div className="app-nav-logo">N</div><div><strong>Notificaciones</strong><span>Panel de gestión</span></div></div>
+      <div className="app-nav-section">MENÚ PRINCIPAL</div>
+      <nav className="app-nav-items" aria-label="Secciones">
+        <button type="button" className={`app-nav-link ${!vistaConsulta && !vistaMonitoreo && !vistaUsuarios && !vistaResumenMensual ? 'activo' : ''}`} aria-current={!vistaConsulta && !vistaMonitoreo && !vistaUsuarios && !vistaResumenMensual ? 'page' : undefined} onClick={onIrFormulario}><ClipboardList size={19}/><span>Formulario principal</span></button>
+        <button type="button" className={`app-nav-link ${vistaConsulta ? 'activo' : ''}`} aria-current={vistaConsulta ? 'page' : undefined} onClick={onIrConsulta}><History size={19}/><span>Consulta de notificaciones</span></button>
+        <button type="button" className={`app-nav-link ${vistaResumenMensual ? 'activo' : ''}`} aria-current={vistaResumenMensual ? 'page' : undefined} onClick={onIrResumenMensual}><CalendarDays size={19}/><span>Resumen mensual</span></button>
+        <button type="button" className={`app-nav-link ${vistaMonitoreo ? 'activo' : ''}`} aria-current={vistaMonitoreo ? 'page' : undefined} onClick={onIrMonitoreo}><Radio size={19}/><span>Monitoreo en vivo</span></button>
+        {esAdmin && <button type="button" className={`app-nav-link ${vistaUsuarios ? 'activo' : ''}`} onClick={onIrUsuarios} aria-current={vistaUsuarios ? 'page' : undefined}><UsersRound size={19}/><span>Gestión de usuarios</span></button>}
+      </nav>
+      <div className="app-nav-footer">Sistema de notificaciones<br/>Acceso rápido a las secciones{estadoAdmin && <span title={estadoAdmin} style={{display:"block",marginTop:8,overflowWrap:"anywhere"}}>Administración: {estadoAdmin}</span>}</div>
+    </aside>
   )
 }
-
-export default MenuLateral

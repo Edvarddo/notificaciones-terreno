@@ -1,0 +1,60 @@
+/* Consulta historica: estilos encapsulados del filtro y la tabla */
+.consulta-historico-page .consulta-filtro-barra{background:#fff;border:1px solid #dce6ef;border-radius:16px;padding:20px 22px;box-shadow:0 6px 25px rgba(10,48,76,.045)}
+.consulta-historico-page .consulta-filtros-cabecera,.consulta-historico-page .consulta-tabla-cabecera{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:19px}
+.consulta-historico-page .consulta-filtros-eyebrow{font-size:10px;font-weight:800;letter-spacing:.15em;color:#31829c}
+.consulta-historico-page .consulta-filtros-cabecera h3,.consulta-historico-page .consulta-tabla-cabecera h3{margin:5px 0;color:#123d59;font-size:19px;letter-spacing:-.025em}
+.consulta-historico-page .consulta-filtros-cabecera p,.consulta-historico-page .consulta-tabla-cabecera p{margin:0;color:#718296;font-size:12px}
+.consulta-historico-page .consulta-filtros-indicador,.consulta-historico-page .consulta-tabla-cantidad{white-space:nowrap;background:#eaf4fa;color:#16506e;border:1px solid #d2e6ef;padding:8px 12px;border-radius:99px;font-size:12px;font-weight:750}
+.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{display:grid;grid-template-columns:minmax(105px,.6fr) minmax(160px,1.15fr) minmax(180px,1.15fr) minmax(230px,1.65fr);gap:12px;width:100%}
+.consulta-historico-page .consulta-filtro-fecha{width:100%;min-width:0;max-width:none;gap:7px}
+.consulta-historico-page .consulta-filtro-label{font-size:11px;font-weight:750;letter-spacing:.025em;text-transform:none;color:#31516c}
+.consulta-historico-page .consulta-filtro-select{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:none;height:45px;min-height:45px;padding:0 36px 0 13px;border:1px solid #d6e1e9;border-radius:10px;background-color:#f9fbfd;color:#143b55;font-size:13px;font-weight:600;line-height:1.2;outline:0;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' viewBox='0 0 24 24' stroke='%235b7488' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;transition:border-color .15s,box-shadow .15s,background .15s}
+.consulta-historico-page .consulta-filtro-select:hover:not(:disabled){border-color:#85b3c9;background-color:white}
+.consulta-historico-page .consulta-filtro-select:focus-visible{border-color:#207fa3;box-shadow:0 0 0 3px rgba(32,127,163,.14);background-color:white}
+.consulta-historico-page .consulta-filtro-select:disabled{opacity:.6;cursor:not-allowed}
+.consulta-historico-page .consulta-tabla-panel{border:1px solid #dce6ef;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 25px rgba(10,48,76,.045)}
+.consulta-historico-page .consulta-tabla-cabecera{padding:19px 20px;margin:0;border-bottom:1px solid #e8eef3}
+.consulta-historico-page .consulta-tabla-wrapper{overflow:auto;max-height:680px;width:100%;border:0;border-radius:0}
+.consulta-historico-page .tabla-historico{border-collapse:separate;border-spacing:0;min-width:850px;width:100%;font-size:13px}
+.consulta-historico-page .tabla-historico thead th{position:sticky;top:0;z-index:2;background:#133e59;color:#f8fcff;font-size:11px;text-transform:uppercase;letter-spacing:.035em;font-weight:750;padding:15px 16px;white-space:nowrap;border:0}
+.consulta-historico-page .tabla-historico tbody td{padding:14px 16px;vertical-align:middle;border-bottom:1px solid #edf1f5;color:#304b60;background:white}
+.consulta-historico-page .tabla-historico tbody tr:nth-child(even) td{background:#f7fafc}
+.consulta-historico-page .tabla-historico tbody tr:hover td{background:#eaf5fa}
+.consulta-historico-page .tabla-historico tbody tr:last-child td{border-bottom:0}
+.consulta-historico-page .tabla-historico .id-cell{color:#135579;font-weight:750;font-variant-numeric:tabular-nums}
+.consulta-historico-page .consulta-id-valor{white-space:nowrap}
+.consulta-historico-page .consulta-hora-pill,.consulta-historico-page .consulta-codigo-pill{display:inline-block;white-space:nowrap;padding:5px 9px;border-radius:7px;background:#edf3f7;color:#244d64;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
+.consulta-historico-page .consulta-codigo-pill{background:#e4f1f8;color:#14587b}
+.consulta-historico-page .consulta-observacion{max-width:450px;line-height:1.45;overflow-wrap:anywhere}
+.consulta-historico-page .secuencia-celda strong{font-variant-numeric:tabular-nums}
+@media(max-width:1080px){.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:630px){.consulta-historico-page .consulta-filtro-barra{padding:16px}.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:1fr}.consulta-historico-page .consulta-filtros-cabecera,.consulta-historico-page .consulta-tabla-cabecera{align-items:flex-start}.consulta-historico-page .consulta-filtros-indicador{display:none}.consulta-historico-page .consulta-tabla-cabecera{padding:16px}.consulta-historico-page .consulta-tabla-cabecera p{max-width:220px}}
+/* Acciones del encabezado: dimensiones uniformes sin alterar otros mÃ³dulos */
+.consulta-historico-page .consulta-hero-acciones{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:176px}
+.consulta-historico-page .consulta-hero-acciones>button{box-sizing:border-box;width:100%;min-width:0;min-height:42px;height:42px;margin:0;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;text-align:center;font:inherit;font-size:13px;font-weight:700;line-height:1.2;border-radius:10px}
+@media(max-width:630px){.consulta-historico-page .consulta-hero-acciones{width:100%;min-width:0}.consulta-historico-page .consulta-hero-acciones>button{width:100%}}
+
+/* Propuesta visual: filtros antes del mapa y bÃºsqueda de cinco columnas */
+.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:minmax(105px,.72fr) minmax(150px,1fr) minmax(165px,1.12fr) minmax(185px,1.15fr) minmax(210px,1.55fr);align-items:end}
+.consulta-historico-page .consulta-busqueda-campo{height:45px;display:flex;align-items:center;gap:8px;border:1px solid #d6e1e9;background:#f9fbfd;border-radius:10px;padding:0 11px;box-sizing:border-box;min-width:0}
+.consulta-historico-page .consulta-busqueda-campo:focus-within{border-color:#207fa3;box-shadow:0 0 0 3px rgba(32,127,163,.14);background:#fff}
+.consulta-historico-page .consulta-busqueda-lupa{font-size:24px;color:#527991;line-height:1}
+.consulta-historico-page .consulta-busqueda-campo input{border:0;outline:0;background:transparent;color:#143b55;width:100%;min-width:0;height:100%;font-size:13px}
+.consulta-historico-page .consulta-busqueda-campo input::placeholder{color:#8496a5}
+.consulta-historico-page .consulta-busqueda-campo input::-webkit-search-cancel-button{-webkit-appearance:none}
+.consulta-historico-page .consulta-busqueda-campo button{border:0;background:transparent;color:#55758c;cursor:pointer;font-size:22px;padding:0 3px}
+.consulta-historico-page .consulta-mapa-compacto{min-width:0}
+.consulta-historico-page .consulta-mapa-compacto .leaflet-container{height:300px!important;max-height:300px}
+.consulta-historico-page .consulta-resumen-diario{margin-top:16px}
+.consulta-historico-page .consulta-resumen-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:1200px){.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:repeat(3,minmax(0,1fr))}.consulta-historico-page .consulta-filtro-busqueda{grid-column:span 2}.consulta-historico-page .consulta-resumen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:repeat(2,minmax(0,1fr))}.consulta-historico-page .consulta-filtro-busqueda{grid-column:1/-1}.consulta-historico-page .consulta-resumen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.consulta-historico-page .consulta-mapa-compacto .leaflet-container{height:275px!important;max-height:275px}}
+@media(max-width:440px){.consulta-historico-page .consulta-filtros-grid.consulta-filtro-unico{grid-template-columns:1fr}.consulta-historico-page .consulta-filtro-busqueda{grid-column:auto}}
+.consulta-historico-page .consulta-mapa-compacto .consulta-mapa{height:300px!important;min-height:300px!important}
+@media(max-width:700px){.consulta-historico-page .consulta-mapa-compacto .consulta-mapa{height:275px!important;min-height:275px!important}}
+
+/* NumeraciÃ³n visual: una direcciÃ³n puede tener varias notificaciones. */
+.consulta-historico-page .secuencia-celda{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:52px}
+.consulta-historico-page .secuencia-punto{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 7px;box-sizing:border-box;border-radius:999px;background:#0e4767;color:#fff;font-weight:750;font-size:12px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.consulta-historico-page .secuencia-subtexto{font-size:10px;line-height:1.2;font-weight:650;color:#64748b;white-space:nowrap}
+.consulta-historico-page .tabla-historico tbody td:first-child{text-align:center}

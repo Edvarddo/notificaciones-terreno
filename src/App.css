@@ -286,7 +286,7 @@
   min-width: 280px;
 }
 
-/* Layout específico para la página de consulta en pantallas grandes */
+/* Layout especÃƒÂ­fico para la pÃƒÂ¡gina de consulta en pantallas grandes */
 .consulta-contenedor-web {
   width: 100%;
   max-width: 100%;
@@ -2161,7 +2161,7 @@ body {
   padding: 10px 8px;
 }
 
-/* CÓDIGO: 180px */
+/* CÃƒâ€œDIGO: 180px */
 .tabla-registros-ancha th:nth-child(3),
 .tabla-registros-ancha td:nth-child(3) {
   width: 180px;
@@ -2189,7 +2189,7 @@ body {
   padding: 10px 8px;
 }
 
-/* OBSERVACIÓN: 190px */
+/* OBSERVACIÃƒâ€œN: 190px */
 .tabla-registros-ancha th:nth-child(7),
 .tabla-registros-ancha td:nth-child(7) {
   width: 190px;
@@ -2203,7 +2203,7 @@ body {
   padding: 10px 8px;
 }
 
-/* ACCIÓN: 100px */
+/* ACCIÃƒâ€œN: 100px */
 .tabla-registros-ancha th:nth-child(9),
 .tabla-registros-ancha td:nth-child(9) {
   width: 90px;
@@ -3631,7 +3631,7 @@ body.modal-abierto {
   box-shadow: 0 0 0 3px rgba(11, 60, 93, 0.1);
 }
 
-/* Modal de observación */
+/* Modal de observaciÃƒÂ³n */
 .modal-observacion-contenido {
   display: flex;
   flex-direction: column;
@@ -5517,7 +5517,7 @@ body.modal-abierto {
   position: relative;
 }
 
-/* Filas de gestión */
+/* Filas de gestiÃƒÂ³n */
 
 .arbol-panel::before,
 .arbol-panel::after {
@@ -5964,4 +5964,39 @@ body.modal-abierto {
   .boton-modal-eliminar {
     width: 100%;
   }
+}
+/* NavegaciÃƒÂ³n lateral permanente: reemplaza el menÃƒÂº hamburguesa */
+.app-nav-sidebar { position:fixed !important; top:0; left:0; bottom:0; z-index:1050 !important; width:248px; padding:24px 14px; box-sizing:border-box; display:flex; flex-direction:column; gap:20px; background:linear-gradient(180deg,#0b304d 0%,#09273e 100%); color:#fff; box-shadow:5px 0 22px rgba(8,38,63,.12); text-align:left; }
+.app-nav-brand { display:flex; align-items:center; gap:11px; padding:3px 8px 21px; border-bottom:1px solid rgba(255,255,255,.14); }
+.app-nav-logo { flex-shrink:0; width:39px; height:39px; border-radius:12px; display:grid; place-items:center; background:#2079a7; font-size:22px; font-weight:900; }
+.app-nav-brand strong { display:block; font-size:15px; line-height:1.4; letter-spacing:.1px; }
+.app-nav-brand span { display:block; font-size:11px; color:#aac8dc; margin-top:2px; }
+.app-nav-section { padding:0 10px; color:#91b4ca; font-size:10px; font-weight:800; letter-spacing:1.25px; }
+.app-nav-items { display:flex; flex-direction:column; gap:7px; }
+.app-nav-link { width:100%; display:flex; align-items:center; gap:12px; min-height:49px; padding:12px 13px; border:1px solid transparent; border-radius:12px; text-align:left; font-size:13px; font-weight:700; line-height:1.35; color:#c8dce9; background:transparent; cursor:pointer; transition:background .15s,color .15s; }
+.app-nav-link svg { flex-shrink:0; }
+.app-nav-link:hover { background:rgba(255,255,255,.09); color:#fff; }
+.app-nav-link.activo { background:#fff; border-color:#fff; color:#0b3c5d; box-shadow:0 5px 16px rgba(0,0,0,.13); }
+.app-nav-footer { margin-top:auto; padding:16px 10px 3px; border-top:1px solid rgba(255,255,255,.14); color:#92b5cc; font-size:11px; line-height:1.7; }
+@media (min-width:900px) {
+  .pagina:has(> .app-nav-sidebar) { padding-left:264px; }
+  .pagina:has(> .app-nav-sidebar) > .contenedor { width:100%; max-width:none; min-width:0; box-sizing:border-box; margin:0; }
+  .pagina:has(> .app-nav-sidebar) > .contenedor.contenedor-monitoreo { width:100%; max-width:none; }
+}
+@media (max-width:899px) {
+  .pagina:has(> .app-nav-sidebar) { padding-top:0; }
+  .app-nav-sidebar { position:relative !important; width:100%; padding:12px; margin-bottom:12px; border-radius:14px; gap:8px; box-shadow:0 5px 15px rgba(8,38,63,.12); }
+  .app-nav-brand { padding:0 3px 9px; }
+  .app-nav-logo { width:30px; height:30px; font-size:17px; }
+  .app-nav-section,.app-nav-footer { display:none; }
+  .app-nav-items { flex-direction:row; gap:6px; }
+  .app-nav-link { flex:1; justify-content:center; flex-direction:column; padding:8px 4px; min-height:59px; gap:5px; text-align:center; font-size:10px; }
+  .app-nav-link svg { width:18px; height:18px; }
+  .pagina:has(> .app-nav-sidebar) > .contenedor { width:100%; max-width:100%; box-sizing:border-box; }
+}
+/* En celulares y tablets pequeÃ±as solo aparece el formulario principal. */
+@media (max-width:899px) {
+  .app-nav-sidebar { display:none !important; }
+  .pagina { width:100%; max-width:100%; min-width:0; padding:12px !important; margin:0 auto; overflow-x:clip; }
+  .pagina > .contenedor { width:100%; max-width:720px; min-width:0; margin:0 auto !important; box-sizing:border-box; }
 }

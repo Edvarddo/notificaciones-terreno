@@ -1,188 +1,25 @@
-import { useEffect, useMemo, useState } from 'react'
-import { obtenerResumenNotificaciones } from '../services/notificaciones'
-
-const MESES = [
-  { value: 1, label: 'Enero' },
-  { value: 2, label: 'Febrero' },
-  { value: 3, label: 'Marzo' },
-  { value: 4, label: 'Abril' },
-  { value: 5, label: 'Mayo' },
-  { value: 6, label: 'Junio' },
-  { value: 7, label: 'Julio' },
-  { value: 8, label: 'Agosto' },
-  { value: 9, label: 'Septiembre' },
-  { value: 10, label: 'Octubre' },
-  { value: 11, label: 'Noviembre' },
-  { value: 12, label: 'Diciembre' },
-]
-
-function ResumenMensual() {
-  const hoy = new Date()
-
-  const [año, setAño] = useState(hoy.getFullYear())
-  const [mes, setMes] = useState(hoy.getMonth() + 1)
-  const [dia, setDia] = useState('')
-  const [resumen, setResumen] = useState(null)
-  const [cargando, setCargando] = useState(false)
-  const [error, setError] = useState('')
-
-  const diasDelMes = useMemo(() => {
-    return new Date(Number(año), Number(mes), 0).getDate()
-  }, [año, mes])
-
-  const cargarResumen = async () => {
-    setCargando(true)
-    setError('')
-
-    try {
-      const data = await obtenerResumenNotificaciones({
-        año,
-        mes,
-        dia,
-      })
-
-      setResumen(data)
-    } catch (err) {
-      setError(err?.message || 'No se pudo cargar el resumen')
-      setResumen(null)
-    } finally {
-      setCargando(false)
-    }
-  }
-
-  useEffect(() => {
-    cargarResumen()
-  }, [año, mes, dia])
-
-  const total = resumen?.total || {
-    cargaTotal: 0,
-    puntos: 0,
-    urbanas: 0,
-    rurales: 0,
-  }
-
-  return (
-    <main className="resumen-page">
-      <section className="resumen-header">
-        <div>
-          <span className="resumen-kicker">Resumen</span>
-          <h1>Resumen mensual de notificaciones</h1>
-          <p>
-            Consulta carga total, puntos, urbanas y rurales por mes o por día.
-          </p>
-        </div>
-      </section>
-
-      <section className="resumen-filtros">
-        <label>
-          Año
-          <input
-            type="number"
-            className="input-base"
-            value={año}
-            onChange={(e) => setAño(e.target.value)}
-          />
-        </label>
-
-        <label>
-          Mes
-          <select
-            className="input-base"
-            value={mes}
-            onChange={(e) => {
-              setMes(Number(e.target.value))
-              setDia('')
-            }}
-          >
-            {MESES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          Día opcional
-          <select
-            className="input-base"
-            value={dia}
-            onChange={(e) => setDia(e.target.value)}
-          >
-            <option value="">Todo el mes</option>
-            {Array.from({ length: diasDelMes }, (_, i) => i + 1).map((d) => (
-              <option key={d} value={d}>
-                Día {d}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
-
-      {error ? <div className="mensaje-error">{error}</div> : null}
-
-      <section className="resumen-cards">
-        <div className="resumen-card">
-          <span>Carga total</span>
-          <strong>{total.cargaTotal}</strong>
-        </div>
-
-        <div className="resumen-card">
-          <span>Puntos</span>
-          <strong>{total.puntos}</strong>
-        </div>
-
-        <div className="resumen-card">
-          <span>Urbanas</span>
-          <strong>{total.urbanas}</strong>
-        </div>
-
-        <div className="resumen-card">
-          <span>Rurales</span>
-          <strong>{total.rurales}</strong>
-        </div>
-      </section>
-
-      <section className="resumen-tabla-card">
-        <div className="resumen-tabla-header">
-          <h2>{dia ? 'Resumen del día' : 'Resumen por día'}</h2>
-          {cargando ? <span>Cargando...</span> : null}
-        </div>
-
-        <div className="tabla-wrapper">
-          <table className="tabla-monitoreo">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Carga total</th>
-                <th>Puntos</th>
-                <th>Urbanas</th>
-                <th>Rurales</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {resumen?.dias?.length ? (
-                resumen.dias.map((item) => (
-                  <tr key={item.fecha}>
-                    <td>{item.fecha}</td>
-                    <td>{item.cargaTotal}</td>
-                    <td>{item.puntos}</td>
-                    <td>{item.urbanas}</td>
-                    <td>{item.rurales}</td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5}>No hay registros para el período seleccionado.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-  )
+import {useCallback,useEffect,useMemo,useState} from 'react'
+import {CalendarDays,RefreshCw,ChartColumnIncreasing,MapPin,Building2,Trees,Activity,ArrowUpRight,FileSpreadsheet,FileDown} from 'lucide-react'
+import {obtenerResumenNotificaciones} from '../services/notificaciones'
+import '../styles/resumenMensual/resumenMensual.css'
+import {descargarResumenPDF,descargarResumenExcel} from '../utils/resumenMensual/exportarResumenMensual'
+const meses=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const fechaSantiago=()=>{const partes=new Intl.DateTimeFormat('en-US',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=t=>Number(partes.find(p=>p.type===t)?.value||0);return {anio:get('year'),mes:get('month')}}
+export default function ResumenMensual(){
+ const hoy=useMemo(fechaSantiago,[]),[anio,setAnio]=useState(hoy.anio),[mes,setMes]=useState(hoy.mes),[dia,setDia]=useState(''),[resumen,setResumen]=useState(null),[cargando,setCargando]=useState(false),[error,setError]=useState(''),[exportando,setExportando]=useState('')
+ const diasMes=useMemo(()=>new Date(Number(anio),Number(mes),0).getDate(),[anio,mes])
+ const cargar=useCallback(async()=>{setCargando(true);setError('');try{setResumen(await obtenerResumenNotificaciones({año:Number(anio),mes:Number(mes),dia}))}catch(e){setError(e?.message||'No se pudo obtener el resumen');setResumen(null)}finally{setCargando(false)}},[anio,mes,dia])
+ useEffect(()=>{cargar()},[cargar])
+ const exportar=async(tipo)=>{if(cargando||exportando||!resumen)return;setExportando(tipo);setError('');try{if(tipo==='pdf')await descargarResumenPDF(resumen,anio,mes,dia);else await descargarResumenExcel(resumen,anio,mes,dia)}catch(e){setError(`No se pudo generar el ${tipo.toUpperCase()}: ${e?.message||'error desconocido'}`)}finally{setExportando('')}}
+ const tot=resumen?.total||{cargaTotal:0,puntos:0,urbanas:0,rurales:0},dias=resumen?.dias||[]
+ const maximo=Math.max(1,...dias.map(d=>d.cargaTotal)), promedio=dias.length?Math.round(tot.cargaTotal/dias.length*10)/10:0
+ const tarjetas=[{label:'Notificaciones',num:tot.cargaTotal,icon:ChartColumnIncreasing},{label:'Puntos visitados',num:tot.puntos,icon:MapPin},{label:'Urbanas',num:tot.urbanas,icon:Building2},{label:'Rurales',num:tot.rurales,icon:Trees}]
+ return <main className="rm-page">
+  <header className="rm-header"><div className="rm-title"><span className="rm-eyebrow"><CalendarDays size={15}/> ANÁLISIS DE ACTIVIDAD</span><h1>Resumen mensual</h1><p>Totales y evolución diaria de notificaciones registradas.</p></div><div className="rm-actions"><button className="rm-export rm-export-pdf" type="button" onClick={()=>exportar('pdf')} disabled={cargando||!!exportando||!resumen}><FileDown size={17}/>{exportando==='pdf'?'Generando...':'Descargar PDF'}</button><button className="rm-export rm-export-excel" type="button" onClick={()=>exportar('excel')} disabled={cargando||!!exportando||!resumen}><FileSpreadsheet size={17}/>{exportando==='excel'?'Generando...':'Descargar Excel'}</button><button className="rm-refresh" type="button" onClick={cargar} disabled={cargando||!!exportando}><RefreshCw size={17} className={cargando?'rm-spin':''}/>Actualizar</button></div></header>
+  <section className="rm-filters"><div className="rm-panel-heading"><div><h2>Período de consulta</h2><p>Selecciona un mes completo o un día específico.</p></div><span className="rm-period"><CalendarDays size={15}/>{meses[mes-1]} {anio}</span></div><div className="rm-filter-grid"><label>Año<input type="number" min="2020" max="2100" value={anio} onChange={e=>setAnio(e.target.value)}/></label><label>Mes<select value={mes} onChange={e=>{setMes(Number(e.target.value));setDia('')}}>{meses.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select></label><label>Día<select value={dia} onChange={e=>setDia(e.target.value)}><option value="">Todo el mes</option>{Array.from({length:diasMes},(_,i)=>i+1).map(d=><option value={d} key={d}>Día {d}</option>)}</select></label></div></section>
+  {error&&<div role="alert" className="rm-error">{error}</div>}
+  <section className="rm-kpis">{tarjetas.map(({label,num,icon:Icon})=><article className="rm-kpi" key={label}><div className="rm-kpi-top"><span>{label}</span><Icon size={20}/></div><strong>{num.toLocaleString('es-CL')}</strong></article>)}</section>
+  <section className="rm-chart"><div className="rm-panel-heading"><div><span className="rm-eyebrow">EVOLUCIÓN</span><h2>Actividad por día</h2><p>Notificaciones registradas por fecha de certificación.</p></div><span className="rm-average"><Activity size={16}/> Promedio: {promedio} por día con actividad</span></div>{cargando?<div className="rm-empty">Cargando actividad…</div>:dias.length?<div className="rm-bars" role="img" aria-label="Gráfico de notificaciones diarias">{dias.map(d=><div className="rm-bar-item" key={d.fecha} title={`${d.fecha}: ${d.cargaTotal} notificaciones`}><span className="rm-bar-value">{d.cargaTotal}</span><div className="rm-bar-track"><div className="rm-bar-fill" style={{height:`${Math.max(4,d.cargaTotal/maximo*100)}%`}}/></div><span className="rm-bar-label">{Number(d.fecha.slice(-2))}</span></div>)}</div>:<div className="rm-empty">No hay actividad registrada para este período.</div>}</section>
+  <section className="rm-table-panel"><div className="rm-panel-heading"><div><span className="rm-eyebrow">DETALLE</span><h2>{dia?'Detalle del día':'Desglose diario'}</h2><p>Comparación de notificaciones y direcciones visitadas.</p></div><span className="rm-count">{dias.length} {dias.length===1?'día':'días'} con actividad <ArrowUpRight size={15}/></span></div><div className="rm-table-scroll"><table><thead><tr><th>Fecha</th><th>Notificaciones</th><th>Puntos</th><th>Urbanas</th><th>Rurales</th></tr></thead><tbody>{dias.map(d=><tr key={d.fecha}><td><strong>{d.fecha}</strong></td><td><b>{d.cargaTotal}</b></td><td>{d.puntos}</td><td><span className="rm-tag rm-tag-urban">{d.urbanas}</span></td><td><span className="rm-tag rm-tag-rural">{d.rurales}</span></td></tr>)}{!dias.length&&<tr><td className="rm-nodata" colSpan="5">No hay registros para el período seleccionado.</td></tr>}</tbody>{dias.length>1&&<tfoot><tr><th>Total</th><th>{tot.cargaTotal}</th><th>{tot.puntos}</th><th>{tot.urbanas}</th><th>{tot.rurales}</th></tr></tfoot>}</table></div></section>
+ </main>
 }
-
-export default ResumenMensual

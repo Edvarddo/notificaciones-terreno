@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { requestDailyCode, validateAccessSession, verifyDailyCode } from '../services/auth'
+import { requestDailyCode, validateAccessSession, verifyDailyCode, clearAccessSession } from '../services/auth'
 
 export default function useDailyCodeSession() {
   const [sessionUserId, setSessionUserId] = useState(() => {
@@ -57,8 +57,7 @@ export default function useDailyCodeSession() {
     setSessionExpiresAt(null)
     setSessionUserId(null)
 
-    localStorage.removeItem('daily_access_token')
-    localStorage.removeItem('daily_access_user_id')
+    clearAccessSession()
 
     setModalOpen(true)
   }
@@ -83,22 +82,21 @@ export default function useDailyCodeSession() {
 
     const bootstrapSession = async () => {
       try {
-        const storedUserId = localStorage.getItem('daily_access_user_id')
         const check = await validateAccessSession()
 
         if (cancelled) return
 
-        if (check?.ok && check?.session_expires_at && storedUserId) {
-          setSessionUserId(storedUserId)
+        if (check?.ok && check?.session_expires_at && check.user_id) {
+          setSessionUserId(check.user_id)
           setSession(new Date(check.session_expires_at))
         } else {
           clearSession()
-          setError('')
+          setError(check?.error && check.error !== 'Sesión requerida' ? check.error : '')
         }
       } catch {
         if (!cancelled) {
           clearSession()
-          setError('')
+          setError('No fue posible comprobar la sesión')
         }
       } finally {
         if (!cancelled) {

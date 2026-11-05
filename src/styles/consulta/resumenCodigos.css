@@ -1,0 +1,27 @@
+.consulta-historico-page .resumen-codigos{border:1px solid #dce6ef;border-radius:16px;background:#fff;padding:20px;margin:14px 0;box-shadow:0 6px 25px rgba(10,48,76,.045);min-width:0}
+.consulta-historico-page .resumen-codigos-titulo{display:flex;align-items:center;gap:12px;margin-bottom:20px;min-width:0}
+.consulta-historico-page .resumen-codigos-icono{width:39px;height:39px;border-radius:11px;display:grid;place-items:center;background:#e6f2ff;color:#1663a5;font-size:24px;font-weight:700;flex-shrink:0}
+.consulta-historico-page .resumen-codigos-titulo>div:nth-child(2){min-width:0}
+.consulta-historico-page .resumen-codigos-eyebrow{font-size:10px;font-weight:800;letter-spacing:.12em;color:#31829c}
+.consulta-historico-page .resumen-codigos-titulo h3{margin:3px 0;color:#123d59;font-size:19px}
+.consulta-historico-page .resumen-codigos-titulo p{margin:0;color:#718296;font-size:12px}
+.consulta-historico-page .resumen-codigos-total{margin-left:auto;white-space:nowrap;background:#eaf4fa;color:#16506e;border-radius:99px;padding:8px 13px;font-size:12px;font-weight:750}
+.consulta-historico-page .resumen-codigos-contenido{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(250px,1fr);gap:28px;align-items:start}
+.consulta-historico-page .resumen-codigos-barras{display:flex;flex-direction:column;gap:13px;padding:8px 0;min-width:0}
+.consulta-historico-page .resumen-codigos-barra-fila{display:grid;grid-template-columns:74px minmax(0,1fr) 35px 55px;gap:10px;align-items:center;font-size:12px;color:#1e4b69}
+.consulta-historico-page .resumen-codigos-etiqueta{font-weight:800;overflow-wrap:anywhere}
+.consulta-historico-page .resumen-codigos-pista{height:15px;background:#edf2f6;border-radius:5px;overflow:hidden}
+.consulta-historico-page .resumen-codigos-relleno{height:100%;border-radius:5px;min-width:2px;transition:width .2s ease}
+.consulta-historico-page .resumen-codigos-barra-fila strong{text-align:right;font-variant-numeric:tabular-nums}
+.consulta-historico-page .resumen-codigos-porcentaje{text-align:right;color:#637c90;font-variant-numeric:tabular-nums}
+.consulta-historico-page .resumen-codigos-tabla-contenedor{min-width:0;max-height:345px;overflow:auto;border:1px solid #dee7ef;border-radius:10px}
+.consulta-historico-page .resumen-codigos-tabla{border-collapse:collapse;width:100%;font-size:12px;color:#244d64;font-variant-numeric:tabular-nums}
+.consulta-historico-page .resumen-codigos-tabla th,.consulta-historico-page .resumen-codigos-tabla td{padding:10px 12px;border-bottom:1px solid #e7eef4;text-align:right}
+.consulta-historico-page .resumen-codigos-tabla th:first-child,.consulta-historico-page .resumen-codigos-tabla td:first-child{text-align:left}
+.consulta-historico-page .resumen-codigos-tabla thead th{position:sticky;top:0;background:#f0f6fa;color:#173f5b;font-weight:800}
+.consulta-historico-page .resumen-codigos-tabla tbody tr:nth-child(even){background:#f8fbfd}
+.consulta-historico-page .resumen-codigos-tabla tfoot th{background:#edf5fa;font-weight:800;border-bottom:0}
+.consulta-historico-page .resumen-codigos-punto-color{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;vertical-align:middle}
+.consulta-historico-page .resumen-codigos-vacio{padding:20px;margin:0;text-align:center;color:#6b8294}
+@media(max-width:950px){.consulta-historico-page .resumen-codigos-contenido{grid-template-columns:1fr;gap:16px}}
+@media(max-width:560px){.consulta-historico-page .resumen-codigos{padding:14px}.consulta-historico-page .resumen-codigos-titulo{flex-wrap:wrap}.consulta-historico-page .resumen-codigos-total{margin-left:0}.consulta-historico-page .resumen-codigos-barra-fila{grid-template-columns:53px minmax(0,1fr) 26px 47px;gap:6px;font-size:11px}}

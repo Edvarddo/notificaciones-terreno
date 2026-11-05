@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import ConsultaMapa from '../components/ConsultaMapa'
+import ResumenCodigos from '../components/consulta/ResumenCodigos'
+import '../styles/consulta/consultaFiltrosTabla.css'
 import { obtenerRegistros, obtenerTodasLasCargasDeUnDia } from '../services/notificaciones'
 import { escaparValorCsv } from '../utils/csv'
 import {
@@ -18,19 +20,58 @@ const obtenerHoyIso = () => {
   return `${y}-${m}-${day}`
 }
 
+const ANIO_INICIAL_HISTORICO = 2026
+
+const obtenerMesIso = (fechaIso) => String(fechaIso || '').slice(0, 7)
+
+const obtenerEtiquetaMes = (mesIso) => {
+  const [anio, mes] = String(mesIso).split('-').map(Number)
+  if (!anio || !mes) return mesIso
+
+  const fecha = new Date(anio, mes - 1, 1)
+  const etiqueta = new Intl.DateTimeFormat('es-CL', {
+    month: 'long',
+    year: 'numeric',
+  }).format(fecha)
+
+  return etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1)
+}
+
+const obtenerFechasDelMes = (mesIso, hoyIso) => {
+  const [anio, mes] = String(mesIso).split('-').map(Number)
+  if (!anio || !mes) return []
+
+  const ultimoDiaMes = new Date(anio, mes, 0).getDate()
+  const esMesActual = mesIso === obtenerMesIso(hoyIso)
+  const ultimoDia = esMesActual
+    ? Math.min(Number(String(hoyIso).slice(8, 10)), ultimoDiaMes)
+    : ultimoDiaMes
+
+  const fechas = []
+  for (let dia = 1; dia <= ultimoDia; dia += 1) {
+    fechas.push(
+      `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+    )
+  }
+
+  return fechas
+}
+
 export default function ConsultaHistorico({ onVolver }) {
   const hoy = obtenerHoyIso()
   const [registros, setRegistros] = useState([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  const [anioSeleccionado, setAnioSeleccionado] = useState(new Date(`${hoy}T12:00:00`).getFullYear())
+  const [mesSeleccionado, setMesSeleccionado] = useState(obtenerMesIso(hoy))
   const [fechaDesde, setFechaDesde] = useState(hoy)
   const [fechaHasta, setFechaHasta] = useState(hoy)
   const [cargas, setCargas] = useState([])
   const [cargaId, setCargaId] = useState('')
 
   useEffect(() => {
-    void cargarHistorico()
-  }, [])
+    void cargarHistorico(mesSeleccionado)
+  }, [mesSeleccionado])
 
   // Derivar las cargas disponibles a partir de los registros ya cargados
   useEffect(() => {
@@ -97,22 +138,13 @@ export default function ConsultaHistorico({ onVolver }) {
     }
   }, [fechaDesde, registros])
 
-  const cargarHistorico = async () => {
+  const cargarHistorico = async (mesIso) => {
     setCargando(true)
     setError('')
+    setCargaId('')
 
     try {
-      const fechas = []
-      const base = new Date()
-
-      for (let i = 0; i < 30; i += 1) {
-        const fecha = new Date(base)
-        fecha.setDate(base.getDate() - i)
-        const y = fecha.getFullYear()
-        const m = String(fecha.getMonth() + 1).padStart(2, '0')
-        const d = String(fecha.getDate()).padStart(2, '0')
-        fechas.push(`${y}-${m}-${d}`)
-      }
+      const fechas = obtenerFechasDelMes(mesIso, hoy)
 
       const resultados = await Promise.all(
         fechas.map(async (fecha) => {
@@ -132,18 +164,74 @@ export default function ConsultaHistorico({ onVolver }) {
       })
 
       setRegistros(datos)
+
+      const fechasConRegistros = Array.from(
+        new Set(datos.map((r) => r.fecha_certificacion || '').filter(Boolean))
+      ).sort((a, b) => b.localeCompare(a))
+
+      let fechaObjetivo = ''
+      const mesActual = obtenerMesIso(hoy)
+
+      if (mesIso === mesActual) {
+        fechaObjetivo = hoy
+      } else if (fechasConRegistros.length > 0) {
+        fechaObjetivo = fechasConRegistros[0]
+      } else {
+        const fechasMes = obtenerFechasDelMes(mesIso, hoy)
+        fechaObjetivo = fechasMes[fechasMes.length - 1] || hoy
+      }
+
+      setFechaDesde(fechaObjetivo)
+      setFechaHasta(fechaObjetivo)
     } catch (err) {
       setError(err?.message || 'No se pudieron cargar los registros')
+      setRegistros([])
     } finally {
       setCargando(false)
     }
   }
 
+  const aniosDisponibles = useMemo(() => {
+    const anioActual = new Date(`${hoy}T12:00:00`).getFullYear()
+    const anios = []
+
+    for (let anio = anioActual; anio >= ANIO_INICIAL_HISTORICO; anio -= 1) {
+      anios.push(anio)
+    }
+
+    return anios
+  }, [hoy])
+
+  const mesesDisponibles = useMemo(() => {
+    const fechaActual = new Date(`${hoy}T12:00:00`)
+    const anioActual = fechaActual.getFullYear()
+    const mesActual = fechaActual.getMonth() + 1
+    const ultimoMes = Number(anioSeleccionado) === anioActual ? mesActual : 12
+    const meses = []
+
+    for (let mes = ultimoMes; mes >= 1; mes -= 1) {
+      const valor = `${anioSeleccionado}-${String(mes).padStart(2, '0')}`
+      meses.push({
+        valor,
+        etiqueta: obtenerEtiquetaMes(valor),
+      })
+    }
+
+    return meses
+  }, [anioSeleccionado, hoy])
+
   const fechasDisponibles = useMemo(() => {
-    return Array.from(new Set([hoy, ...registros.map((r) => r.fecha_certificacion || '')]))
+    const fechasDelMes = registros
+      .map((r) => r.fecha_certificacion || '')
+      .filter((fecha) => fecha && obtenerMesIso(fecha) === mesSeleccionado)
+
+    return Array.from(new Set([fechaDesde, ...fechasDelMes]))
       .filter(Boolean)
       .sort((a, b) => b.localeCompare(a))
-  }, [hoy, registros])
+  }, [fechaDesde, mesSeleccionado, registros])
+
+  const [busquedaTexto, setBusquedaTexto] = useState('')
+  const busquedaNormalizada = busquedaTexto.trim().toLocaleLowerCase('es')
 
   const registrosFiltrados = useMemo(() => {
     return registros.filter((reg) => {
@@ -151,9 +239,10 @@ export default function ConsultaHistorico({ onVolver }) {
       const coincideDesde = !fechaDesde || fechaRegistro >= fechaDesde
       const coincideHasta = !fechaHasta || fechaRegistro <= fechaHasta
       const coincideCarga = !cargaId || String(reg.carga_id || '') === String(cargaId)
-      return coincideDesde && coincideHasta && coincideCarga
+      const coincideBusqueda = !busquedaNormalizada || [reg.id_notificacion, reg.codigo, reg.observacion].some(valor => String(valor ?? '').toLocaleLowerCase('es').includes(busquedaNormalizada))
+      return coincideDesde && coincideHasta && coincideCarga && coincideBusqueda
     })
-  }, [fechaDesde, fechaHasta, registros, cargaId])
+  }, [fechaDesde, fechaHasta, registros, cargaId, busquedaNormalizada])
 
   const registrosOrdenados = useMemo(() => {
     return [...registrosFiltrados].sort((a, b) => {
@@ -368,10 +457,56 @@ export default function ConsultaHistorico({ onVolver }) {
           </div>
         </div>
 
-        <ConsultaMapa registros={registrosOrdenados} />
-
         <div className="consulta-filtro-barra">
+          <div className="consulta-filtros-cabecera"><div><span className="consulta-filtros-eyebrow">EXPLORAR REGISTROS</span><h3>Filtros de consulta</h3><p>Selecciona uno o más criterios para consultar el mapa y los registros.</p></div><span className="consulta-filtros-indicador">5 filtros</span></div>
           <div className="consulta-filtros-grid consulta-filtro-unico">
+            <label className="consulta-filtro-fecha">
+              <span className="consulta-filtro-label">Año</span>
+              <select
+                className="input-busqueda input-busqueda-ancha consulta-filtro-select"
+                value={anioSeleccionado}
+                onChange={(e) => {
+                  const nuevoAnio = Number(e.target.value)
+                  const fechaActual = new Date(`${hoy}T12:00:00`)
+                  const anioActual = fechaActual.getFullYear()
+                  const mesActual = fechaActual.getMonth() + 1
+                  const mesObjetivo = nuevoAnio === anioActual ? mesActual : 12
+
+                  setAnioSeleccionado(nuevoAnio)
+                  setMesSeleccionado(`${nuevoAnio}-${String(mesObjetivo).padStart(2, '0')}`)
+                }}
+                aria-label="Filtrar por año"
+                disabled={cargando}
+              >
+                {aniosDisponibles.map((anio) => (
+                  <option key={anio} value={anio}>
+                    {anio}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="consulta-filtro-fecha">
+              <span className="consulta-filtro-label">Mes</span>
+              <select
+                className="input-busqueda input-busqueda-ancha consulta-filtro-select"
+                value={mesSeleccionado}
+                onChange={(e) => {
+                  const valor = e.target.value
+                  setMesSeleccionado(valor)
+                  setAnioSeleccionado(Number(valor.slice(0, 4)))
+                }}
+                aria-label="Filtrar por mes"
+                disabled={cargando}
+              >
+                {mesesDisponibles.map((mes) => (
+                  <option key={mes.valor} value={mes.valor}>
+                    {mes.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <label className="consulta-filtro-fecha">
               <span className="consulta-filtro-label">Fecha de certificación</span>
               <select
@@ -434,19 +569,22 @@ export default function ConsultaHistorico({ onVolver }) {
                 })}
               </select>
             </label>
-            {/* Carga selector populated from registros */}
+            <label className="consulta-filtro-fecha consulta-filtro-busqueda">
+              <span className="consulta-filtro-label">Buscar por ID, código u observación</span>
+              <div className="consulta-busqueda-campo">
+                <span className="consulta-busqueda-lupa" aria-hidden="true">⌕</span>
+                <input type="search" value={busquedaTexto} onChange={e=>setBusquedaTexto(e.target.value)} placeholder="Ej: 19035037, D2, numeración..." aria-label="Buscar notificaciones por ID, código u observación" />
+                {busquedaTexto && <button type="button" onClick={()=>setBusquedaTexto('')} aria-label="Limpiar búsqueda">×</button>}
+              </div>
+            </label>
           </div>
         </div>
 
-        <div className="consulta-resumen-diario">
-          {Object.entries(resumenPorDia).slice(0, 5).map(([fecha, datos]) => (
-            <div key={fecha} className="consulta-dia-card">
-              <strong>{fecha}</strong>
-              <span>{datos.total} total</span>
-              <span>{datos.urbanas} urbanas / {datos.rurales} rurales</span>
-            </div>
-          ))}
+        <div className="consulta-mapa-compacto">
+          <ConsultaMapa registros={registrosOrdenados} />
         </div>
+
+        <ResumenCodigos registros={registrosOrdenados} />
 
         {cargando ? (
           <div className="consulta-estado">Cargando registros...</div>
@@ -455,14 +593,16 @@ export default function ConsultaHistorico({ onVolver }) {
         ) : registrosOrdenados.length === 0 ? (
           <div className="consulta-estado">No hay registros disponibles</div>
         ) : (
-          <div className="tabla-wrapper consulta-tabla-wrapper">
+          <section className="consulta-tabla-panel">
+            <div className="consulta-tabla-cabecera"><div><span className="consulta-filtros-eyebrow">RESULTADOS</span><h3>Detalle de notificaciones</h3><p>Registros correspondientes a los filtros seleccionados.</p></div><span className="consulta-tabla-cantidad">{registrosOrdenados.length} registros</span></div>
+            <div className="tabla-wrapper consulta-tabla-wrapper">
             <table className="tabla-historico">
               <thead>
                 <tr>
                   <th>Secuencia</th>
                   <th>Fecha</th>
                   <th>Hora</th>
-                  <th>ID Notificación</th>
+                  <th>ID notificación</th>
                   <th>Código</th>
                   <th>Observación</th>
                   <th>Tipo</th>
@@ -476,17 +616,17 @@ export default function ConsultaHistorico({ onVolver }) {
                     <tr key={reg.id}>
                       <td>
                         <div className="secuencia-celda">
-                          <strong>{secuenciaInfo.secuencia}</strong>
+                          <span className="secuencia-punto" aria-label={`Punto ${secuenciaInfo.secuencia}`}>{secuenciaInfo.secuencia}</span>
                           {secuenciaInfo.esLote ? (
-                            <span className="secuencia-subtexto">{secuenciaInfo.interno}/{secuenciaInfo.totalInterno}</span>
+                            <span className="secuencia-subtexto">{secuenciaInfo.interno} de {secuenciaInfo.totalInterno}</span>
                           ) : null}
                         </div>
                       </td>
                       <td>{reg.fecha_certificacion}</td>
-                      <td>{String(reg.hora || '').trim() || '--'}</td>
-                      <td className="id-cell">{reg.id_notificacion}</td>
-                      <td>{reg.codigo}</td>
-                      <td>{reg.observacion}</td>
+                      <td><span className="consulta-hora-pill">{String(reg.hora || '').trim() || '—'}</span></td>
+                      <td className="id-cell"><span className="consulta-id-valor">{reg.id_notificacion}</span></td>
+                      <td><span className="consulta-codigo-pill">{reg.codigo || '—'}</span></td>
+                      <td className="consulta-observacion">{reg.observacion || '—'}</td>
                       <td>
                         <span className={`tipo-badge tipo-${reg.es_no_urbana ? 'rural' : 'urbana'}`}>
                           {reg.es_no_urbana ? 'RURAL' : 'URB'}
@@ -497,8 +637,19 @@ export default function ConsultaHistorico({ onVolver }) {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </section>
         )}
+        <div className="consulta-resumen-diario">
+          {Object.entries(resumenPorDia).slice(0, 5).map(([fecha, datos]) => (
+            <div key={fecha} className="consulta-dia-card">
+              <strong>{fecha}</strong>
+              <span>{datos.total} total</span>
+              <span>{datos.urbanas} urbanas / {datos.rurales} rurales</span>
+            </div>
+          ))}
+        </div>
+
       </div>
     </div>
   )
