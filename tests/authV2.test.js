@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { stripTypeScriptTypes } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import { createAccessGuard } from '../supabase/functions/_shared/limitar-acceso-v2.js'
+const A='10000000-0000-4000-8000-000000000001',origin='https://test.invalid'
+const config={SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake-service-key',DAILY_CODE_SIGNING_SECRET:'fake-signing-secret-for-test',RESEND_API_KEY:'fake-resend-key',ACCESS_CODE_FROM_EMAIL:'sender@example.invalid',TERRENO_V2_ALLOWED_ORIGINS:origin}
+async function load(slug,db,send){
+ const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
+ const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
+ let handler
+ runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ assert.equal(typeof handler,'function')
+ return handler
+}
+const req=(body,from=origin)=>new Request(origin+'/api',{method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(body)})
+test('ambas funciones OTP v2 consumen el límite antes de consultar códigos o enviar correo',async()=>{
+ let queried=0,mailed=0;const calls=[]
+ const db={rpc:async(name,args)=>{calls.push({name,args});return {data:{allowed:false,retry_after:123}}},from(){queried++;throw Error('no DB query expected')}}
+ for(const [slug,body,op] of [['request-daily-code-v2',{userId:A},'solicitar'],['verify-daily-code-v2',{user_id:A,code:'123456'},'verificar']]){
+  const handler=await load(slug,db,async()=>{mailed++;throw Error('no send expected')})
+  const r=await handler(req(body));assert.equal(r.status,429);assert.equal(r.headers.get('Retry-After'),'123')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),{name:'terreno_limitar_acceso_v2',args:{p_usuario:A,p_operacion:op}})
+  assert.equal((await handler(req(body,'https://unexpected.invalid'))).status,403)
+ }
+ assert.equal(queried,0);assert.equal(mailed,0)
+})
+test('solicitud y verificación reales de los handlers v2, con DB y correo simulados',async()=>{
+ const codes=[],mails=[]
+ const db={
+  rpc:async()=>({data:{allowed:true,retry_after:0}}),
+  from(table){
+   const filters={};let mode='select',value
+   const q={select(){return q},eq(k,v){filters[k]=v;return q},gte(){return q},limit(){return q},
+    single:async()=>({data:table==='users'?{email:'qa@example.invalid',initials:'QA'}:null,error:null}),
+    maybeSingle:async()=>({data:null,error:null}),
+    order:async()=>({data:codes.filter(r=>Object.entries(filters).every(([k,v])=>r[k]===v)),error:null}),
+    insert(v){mode='insert';value=v;return q},delete(){mode='delete';return q},
+    then(resolve){if(mode==='insert')codes.push(JSON.parse(JSON.stringify(value)));return Promise.resolve({data:null,error:null}).then(resolve)}
+   };return q
+  }
+ }
+ const send=async(url,init)=>{assert.equal(url,'https://api.resend.com/emails');mails.push(JSON.parse(init.body));return new Response(JSON.stringify({id:'fake-message-id'}),{status:200})}
+ const request=await load('request-daily-code-v2',db,send)
+ const verify=await load('verify-daily-code-v2',db,send)
+ const sent=await request(req({userId:A}));assert.equal(sent.status,200,await sent.clone().text());assert.equal(mails.length,1);assert.equal(codes.length,1)
+ const code=String(mails[0].text||'').match(/\b\d{6}\b/)?.[0];assert.ok(code,'mock email contains 6 digit code')
+ assert.notEqual(codes[0].code_hash,code)
+ const wrong=code==='000000'?'000001':'000000'
+ assert.equal((await verify(req({user_id:A,code:wrong}))).status,401)
+ const response=await verify(req({user_id:A,code}));assert.equal(response.status,200,await response.clone().text())
+ const result=await response.json();assert.equal(result.user_id,A);assert.equal(result.ok,true);assert.equal(result.access_token.split('.').length,2)
+})
