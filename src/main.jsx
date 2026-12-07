@@ -1,12 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.jsx'
-import AuthGate from './components/AuthGate'
-import MonitoreoLive from './pages/MonitoreoLive'
-import 'leaflet/dist/leaflet.css'
+import './App.css'
+const App = lazy(() => import('./App.jsx'))
+const AuthGate = lazy(() => import('./components/AuthGate'))
+const MonitoreoLive = lazy(() => import('./pages/MonitoreoLive'))
 import { ToastProvider } from './context/ToastContext'
 
-import ResumenMensual from './pages/ResumenMensual.jsx'
+const ResumenMensual = lazy(() => import('./pages/ResumenMensual.jsx'))
 
 const esMonitoreoPublico = /^\/monitoreo-publico\/?$/i.test(window.location.pathname)
 const esResumenMensual = /^\/resumen-mensual\/?$/i.test(window.location.pathname)
@@ -34,7 +35,8 @@ const root =
 
 globalThis.__NOTIFICACIONES_APP_ROOT__ = root
 root.render(
-  esMonitoreoPublico ? (
+  <Suspense fallback={<p role="status">Cargando…</p>}>
+  {esMonitoreoPublico ? (
     <PublicMonitorApp />
   ) : esResumenMensual ? (
     <ResumenMensual />
@@ -44,7 +46,8 @@ root.render(
         <App />
       </AuthGate>
     </ToastProvider>
-  ),
+  )}
+  </Suspense>,
 )
 
 if (import.meta.hot) {

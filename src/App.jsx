@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-
-import './App.css'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 import PermisoUbicacionGate from './components/PermisoUbicacionGate'
 
@@ -16,7 +14,7 @@ import IconTrash from './components/IconTrash'
 
 import MenuLateral from './components/MenuLateral'
 
-import GestionUsuarios from './components/usuarios/GestionUsuarios'
+const GestionUsuarios = lazy(() => import('./components/usuarios/GestionUsuarios'))
 
 import { consultarAdministracion } from './services/usuariosService'
 
@@ -38,10 +36,10 @@ import { extraerIdDesdeQr } from './utils/qr'
 
 import { validarIdNotificacion } from './utils/validation'
 
-import ConsultaHistorico from './pages/ConsultaHistorico'
-import ResumenMensual from './pages/ResumenMensual'
+const ConsultaHistorico = lazy(() => import('./pages/ConsultaHistorico'))
+const ResumenMensual = lazy(() => import('./pages/ResumenMensual'))
 
-import MonitoreoLive from './pages/MonitoreoLive'
+const MonitoreoLive = lazy(() => import('./pages/MonitoreoLive'))
 
 import { determinarSiEsNoUrbanaDesdeGPS } from './utils/geolocalizacion'
 
@@ -49,7 +47,7 @@ import IconReload from './components/IconReload'
 
 import { determinarZonaHeaderRapida } from './utils/geolocalizacion'
 
-import ArbolCodigos from './pages/ArbolCodigos'
+const ArbolCodigos = lazy(() => import('./pages/ArbolCodigos'))
 
 import { useToast } from './context/ToastContext'
 
@@ -84,8 +82,6 @@ function App({ sessionUserId,
   const [finalizarEnProceso, setFinalizarEnProceso] = useState(false)
 
   const [eliminarEnProceso, setEliminarEnProceso] = useState(false)
-
-
 
   const inputIdRef = useRef(null)
 
@@ -123,8 +119,6 @@ function App({ sessionUserId,
 
     scannerLoteAbierto
 
-
-
   const [fechaCertificacion] = useState(() => {
 
     const hoy = new Date()
@@ -139,8 +133,6 @@ function App({ sessionUserId,
 
   })
 
-
-
   const registro = useRegistroForm()
 
   const lote = useLoteForm()
@@ -149,21 +141,15 @@ function App({ sessionUserId,
 
   const descripcionCodigo = MAPA_CODIGOS[codigoLimpioVista] || ''
 
-
-
   const codigoLoteVista = lote.codigoLote.trim().toUpperCase()
 
   const descripcionCodigoLote = MAPA_CODIGOS[codigoLoteVista] || ''
-
-
 
   const enfocarId = () => {
 
     setTimeout(() => inputIdRef.current?.focus(), 50)
 
   }
-
-
 
   const obtenerHoraActual = () => {
 
@@ -177,8 +163,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const notificaciones = useNotificaciones({
 
     fechaCertificacion,
@@ -187,17 +171,11 @@ function App({ sessionUserId,
 
     sessionUserId,
 
-
-
   })
-
-
 
   const [ultimoIdAgregadoLote, setUltimoIdAgregadoLote] = useState('')
 
   const ultimoIdAgregadoLoteTimer = useRef(null)
-
-
 
   const irAConsulta = () => {
 
@@ -220,8 +198,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const irAFormulario = () => {
 
     setMostrarUsuarios(false)
@@ -241,8 +217,6 @@ function App({ sessionUserId,
     setScannerLoteAbierto(false)
 
   }
-
-
 
   const irAResumenMensual = () => {
     if (esVistaMovil) return
@@ -354,15 +328,11 @@ function App({ sessionUserId,
 
   const { showToast } = useToast()
 
-
-
   useEffect(() => {
 
     enfocarId()
 
   }, [])
-
-
 
   const [mostrarArbolCodigos, setMostrarArbolCodigos] = useState(false)
 
@@ -380,8 +350,6 @@ function App({ sessionUserId,
 
     }
 
-
-
     return () => {
 
       body.classList.remove('modal-abierto')
@@ -389,8 +357,6 @@ function App({ sessionUserId,
     }
 
   }, [hayModalAbierto])
-
-
 
   const toggleQrIndividual = () => {
 
@@ -402,15 +368,11 @@ function App({ sessionUserId,
 
     }
 
-
-
     notificaciones.limpiarMensajes()
 
     setScannerIndividualAbierto((prev) => !prev)
 
   }
-
-
 
   const manejarQrIndividualDetectado = async (decodedText) => {
 
@@ -421,8 +383,6 @@ function App({ sessionUserId,
       return
 
     }
-
-
 
     const idExtraido = extraerIdDesdeQr(decodedText)
 
@@ -436,10 +396,6 @@ function App({ sessionUserId,
 
     }
 
-
-
-
-
     registro.setIdNotificacion(validacion.valor)
 
     showToast(`QR escaneado: ${validacion.valor}`, 'success')
@@ -450,8 +406,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const toggleQrLote = () => {
 
     if (notificaciones.cargaFinalizada) {
@@ -461,8 +415,6 @@ function App({ sessionUserId,
       return
 
     }
-
-
 
     notificaciones.limpiarMensajes()
 
@@ -478,8 +430,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const manejarQrLoteDetectado = async (decodedText) => {
 
     if (notificaciones.cargaFinalizada) {
@@ -489,8 +439,6 @@ function App({ sessionUserId,
       return
 
     }
-
-
 
     const idExtraido = extraerIdDesdeQr(decodedText)
 
@@ -504,11 +452,7 @@ function App({ sessionUserId,
 
     }
 
-
-
     const resultado = lote.agregarIdTemporal(validacion.valor)
-
-
 
     if (resultado.agregado) {
 
@@ -516,15 +460,11 @@ function App({ sessionUserId,
 
       setUltimoIdAgregadoLote(validacion.valor)
 
-
-
       if (ultimoIdAgregadoLoteTimer.current) {
 
         clearTimeout(ultimoIdAgregadoLoteTimer.current)
 
       }
-
-
 
       ultimoIdAgregadoLoteTimer.current = setTimeout(() => {
 
@@ -540,11 +480,7 @@ function App({ sessionUserId,
 
     }
 
-
-
   }
-
-
 
   const abrirDialogoLote = () => {
 
@@ -555,8 +491,6 @@ function App({ sessionUserId,
       return
 
     }
-
-
 
     notificaciones.limpiarMensajes()
 
@@ -572,8 +506,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const cerrarDialogoLote = () => {
 
     setDialogoLoteAbierto(false)
@@ -581,8 +513,6 @@ function App({ sessionUserId,
     setScannerLoteAbierto(false)
 
   }
-
-
 
   const seleccionarCodigo = (codigoElegido) => {
 
@@ -592,8 +522,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const seleccionarCodigoLote = (codigoElegido) => {
 
     lote.setCodigoLote(codigoElegido)
@@ -602,19 +530,13 @@ function App({ sessionUserId,
 
   }
 
-
-
   const toggleTribunal = async () => {
 
     registro.setMostraTribunal(!registro.mostraTribunal)
 
   }
 
-
-
   const guardandoRef = useRef(false)
-
-
 
   const guardar = async () => {
 
@@ -632,11 +554,7 @@ function App({ sessionUserId,
 
     }
 
-
-
     guardandoRef.current = true
-
-
 
     try {
 
@@ -651,8 +569,6 @@ function App({ sessionUserId,
         return
 
       }
-
-
 
       const ok = await notificaciones.guardarRegistro({
 
@@ -672,8 +588,6 @@ function App({ sessionUserId,
 
       })
 
-
-
       if (ok?.ok) {
 
         registro.limpiarFormulario()
@@ -688,8 +602,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const guardarLote = async () => {
 
     if (notificaciones.cargaFinalizada) {
@@ -699,8 +611,6 @@ function App({ sessionUserId,
       return
 
     }
-
-
 
     await notificaciones.guardarLoteRegistros({
 
@@ -738,8 +648,6 @@ function App({ sessionUserId,
 
   }
 
-
-
   const finalizarCarga = async () => {
 
     if (!notificaciones.cargaActivaId) {
@@ -750,25 +658,17 @@ function App({ sessionUserId,
 
     }
 
-
-
     setConfirmFinalizarAbierto(true)
 
   }
-
-
 
   const confirmarFinalizarCarga = async () => {
 
     if (finalizarEnProcesoRef.current) return
 
-
-
     finalizarEnProcesoRef.current = true
 
     setFinalizarEnProceso(true)
-
-
 
     try {
 
@@ -796,23 +696,17 @@ function App({ sessionUserId,
 
   }
 
-
-
   const cancelarFinalizarCarga = () => {
 
     setConfirmFinalizarAbierto(false)
 
   }
 
-
-
   const abrirDialogoEliminarUltimo = () => {
 
     abrirConfirmEliminar()
 
   }
-
-
 
   const abrirConfirmEliminar = () => {
 
@@ -828,19 +722,13 @@ function App({ sessionUserId,
 
   }
 
-
-
   const confirmarEliminarUltimo = async () => {
 
     if (eliminarEnProcesoRef.current) return
 
-
-
     eliminarEnProcesoRef.current = true
 
     setEliminarEnProceso(true)
-
-
 
     try {
 
@@ -860,15 +748,11 @@ function App({ sessionUserId,
 
   }
 
-
-
   const cancelarEliminarUltimo = () => {
 
     setConfirmEliminarAbierto(false)
 
   }
-
-
 
   const recargarRegistros = () => {
 
@@ -878,43 +762,27 @@ function App({ sessionUserId,
 
   }
 
-
-
   const paginaRef = useRef(null)
 
   const cabeceraZonaRef = useRef(null)
 
   const estadoZonaRef = useRef('desconocido')
 
-
-
   useEffect(() => {
 
-
-
-
-
     let activo = true
-
-
 
     const aplicarZona = (zona) => {
 
       if (estadoZonaRef.current === zona) return
 
-
-
       const anterior = estadoZonaRef.current
 
       estadoZonaRef.current = zona
 
-
-
       paginaRef.current?.classList.remove(`fondo-zona-${anterior}`)
 
       paginaRef.current?.classList.add(`fondo-zona-${zona}`)
-
-
 
       cabeceraZonaRef.current?.classList.remove(`cabecera-zona-${anterior}`)
 
@@ -922,29 +790,19 @@ function App({ sessionUserId,
 
     }
 
-
-
     const verificarZona = async () => {
 
       const resultado = await determinarZonaHeaderRapida()
 
       if (!activo) return
 
-
-
       aplicarZona(resultado.es_no_urbana ? 'rural' : 'urbano')
 
     }
 
-
-
     verificarZona()
 
-
-
     const intervalo = setInterval(verificarZona, 30000)
-
-
 
     return () => {
 
@@ -956,15 +814,9 @@ function App({ sessionUserId,
 
   }, [])
 
-
-
-
-
   useEffect(() => {
 
     iniciarWatchGps()
-
-
 
     return () => {
 
@@ -973,8 +825,6 @@ function App({ sessionUserId,
     }
 
   }, [])
-
-
 
   useEffect(() => {
 
@@ -994,11 +844,7 @@ function App({ sessionUserId,
 
     }
 
-
-
     window.addEventListener('abrir-arbol-codigos', abrir)
-
-
 
     return () => {
 
@@ -1016,11 +862,7 @@ function App({ sessionUserId,
 
       ref={paginaRef} className="pagina fondo-zona-desconocido"
 
-
-
     >
-
-
 
       {!esVistaMovil && <MenuLateral
 
@@ -1045,8 +887,6 @@ function App({ sessionUserId,
         onIrUsuarios={irAUsuarios}
 
       />}
-
-
 
       <div
 
@@ -1082,8 +922,6 @@ function App({ sessionUserId,
 
               </div>
 
-
-
               <div className="dialogo-contenido">
 
                 <p className="dialogo-texto-eliminar">
@@ -1099,8 +937,6 @@ function App({ sessionUserId,
                   <strong>Codigo:</strong> {notificaciones.registros[0]?.codigo}
 
                 </p>
-
-
 
                 <div className="acciones-confirmar-eliminar">
 
@@ -1165,8 +1001,6 @@ function App({ sessionUserId,
             //   'NO HAY SESION'
 
             // )
-
-
 
             window.location.reload()
 
@@ -1238,8 +1072,6 @@ function App({ sessionUserId,
 
             </div>
 
-
-
             {notificaciones.sincronizandoPendientes ? (
 
               <div className="pendientes-vacio">Sincronizando pendientes ahora mismo...</div>
@@ -1255,8 +1087,6 @@ function App({ sessionUserId,
                   <span>Lote: {notificaciones.pendientesPorTipo.guardarLote}</span>
 
                 </div>
-
-
 
                 <div className="pendientes-lista">
 
@@ -1302,8 +1132,6 @@ function App({ sessionUserId,
 
         ) : null}
 
-
-
         <QrScannerModal
 
           abierto={scannerIndividualAbierto}
@@ -1321,8 +1149,6 @@ function App({ sessionUserId,
           onError={notificaciones.setErrorMsg}
 
         />
-
-
 
         <QrScannerModal
 
@@ -1342,33 +1168,31 @@ function App({ sessionUserId,
 
         />
 
-
-
         {!esVistaMovil && mostrarUsuarios && esAdmin ? (
 
-          <GestionUsuarios onVolver={irAFormulario} />
+          <Suspense fallback={<p role="status">Cargando…</p>}><GestionUsuarios onVolver={irAFormulario} /></Suspense>
 
         ) : mostrarArbolCodigos ? (
 
-          <ArbolCodigos onVolver={irAFormulario} />
+          <Suspense fallback={<p role="status">Cargando…</p>}><ArbolCodigos onVolver={irAFormulario} /></Suspense>
 
         ) : !esVistaMovil && mostrarMonitoreo ? (
 
-          <MonitoreoLive
+          <Suspense fallback={<p role="status">Cargando…</p>}><MonitoreoLive
 
             fechaCertificacion={fechaCertificacion}
 
             cargaId={notificaciones.cargaActivaId}
 
-          />
+          /></Suspense>
 
         ) : !esVistaMovil && mostrarResumenMensual ? (
 
-          <ResumenMensual />
+          <Suspense fallback={<p role="status">Cargando…</p>}><ResumenMensual /></Suspense>
 
         ) : !esVistaMovil && mostrarConsulta ? (
 
-          <ConsultaHistorico onVolver={irAFormulario} />
+          <Suspense fallback={<p role="status">Cargando…</p>}><ConsultaHistorico onVolver={irAFormulario} /></Suspense>
 
         ) : (
 
@@ -1470,23 +1294,17 @@ function App({ sessionUserId,
 
             />
 
-
-
             {notificaciones.mensaje ? (
 
               <div className="mensaje-ok">{notificaciones.mensaje}</div>
 
             ) : null}
 
-
-
             {notificaciones.errorMsg ? (
 
               <div className="mensaje-error">{notificaciones.errorMsg}</div>
 
             ) : null}
-
-
 
             <div className="mensajes-apilables">
 
@@ -1510,8 +1328,6 @@ function App({ sessionUserId,
 
             </div>
 
-
-
             <RegistroTable
 
               registros={notificaciones.registros}
@@ -1519,6 +1335,7 @@ function App({ sessionUserId,
               onRecargar={recargarRegistros}
 
               onActualizarRegistro={notificaciones.actualizarRegistro}
+              onActualizarRegistrosLote={notificaciones.actualizarRegistrosLote}
 
               cargaFinalizada={notificaciones.cargaFinalizada}
 
@@ -1535,8 +1352,6 @@ function App({ sessionUserId,
               onEliminarRegistro={notificaciones.eliminarRegistro}
 
             />
-
-
 
             {notificaciones.cargaActivaId &&
 
@@ -1559,8 +1374,6 @@ function App({ sessionUserId,
                   </p>
 
                 </div>
-
-
 
                 <button
 
@@ -1586,8 +1399,6 @@ function App({ sessionUserId,
 
             ) : null}
 
-
-
             <ConfirmDialog
 
               abierto={confirmFinalizarAbierto}
@@ -1609,8 +1420,6 @@ function App({ sessionUserId,
               cargando={notificaciones.cargaFinalizada || finalizarEnProceso}
 
             />
-
-
 
             {/* <ConfirmDialog
 
@@ -1634,8 +1443,6 @@ function App({ sessionUserId,
 
             /> */}
 
-
-
             <CodigoDialog
 
               abierto={dialogoCodigoAbierto}
@@ -1649,8 +1456,6 @@ function App({ sessionUserId,
               onSelect={seleccionarCodigo}
 
             />
-
-
 
             <CodigoDialog
 
@@ -1667,8 +1472,6 @@ function App({ sessionUserId,
               top
 
             />
-
-
 
             <LoteDialog
 
@@ -1785,7 +1588,5 @@ function App({ sessionUserId,
   )
 
 }
-
-
 
 export default App

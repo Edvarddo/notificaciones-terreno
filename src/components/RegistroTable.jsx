@@ -12,6 +12,7 @@ function RegistroTable({
   registros,
   onRecargar,
   onActualizarRegistro,
+  onActualizarRegistrosLote,
   cargaFinalizada = false,
   cargaTotal = 0,
   puntos = 0,
@@ -152,11 +153,13 @@ function RegistroTable({
 
     setAsignandoGlobal(true)
 
+    const porId = new Map(registros.map((r) => [r.id, r]))
+    const filas = []
     for (const id of seleccionados) {
-      const registro = registros.find((r) => r.id === id)
+      const registro = porId.get(id)
 
       if (registro) {
-        await onActualizarRegistro({
+        filas.push({
           id,
           codigo: registro.codigo,
           hora: registro.hora,
@@ -168,9 +171,15 @@ function RegistroTable({
       }
     }
 
+    try {
+      if (onActualizarRegistrosLote) await onActualizarRegistrosLote(filas)
+      else for (const fila of filas) await onActualizarRegistro(fila)
+    } finally {
+      setAsignandoGlobal(false)
+    }
+
     setSeleccionados(new Set())
     setCodigoLoteGlobal('')
-    setAsignandoGlobal(false)
   }
 
   const seleccionarCodigoEdit = (codigoSeleccionado) => {

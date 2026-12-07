@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ConsultaMapa from '../components/ConsultaMapa'
 import ResumenCodigos from '../components/consulta/ResumenCodigos'
 import '../styles/consulta/consultaFiltrosTabla.css'
-import { obtenerRegistros, obtenerTodasLasCargasDeUnDia } from '../services/notificaciones'
+import { obtenerRegistrosRango, obtenerTodasLasCargasDeUnDia } from '../services/notificaciones'
 import { escaparValorCsv } from '../utils/csv'
 import {
   CODIGOS_BUSQUEDA,
@@ -69,8 +69,10 @@ export default function ConsultaHistorico({ onVolver }) {
   const [cargas, setCargas] = useState([])
   const [cargaId, setCargaId] = useState('')
 
+  const consultaRef = useRef(0)
   useEffect(() => {
     void cargarHistorico(mesSeleccionado)
+    return () => { consultaRef.current += 1 }
   }, [mesSeleccionado])
 
   // Derivar las cargas disponibles a partir de los registros ya cargados
@@ -84,7 +86,7 @@ export default function ConsultaHistorico({ onVolver }) {
       try {
         // Intentar obtener las cargas con timestamps (para numerarlas cronológicamente)
         const listaTodas = await obtenerTodasLasCargasDeUnDia(fechaDesde)
-        console.log('[HISTORICO] listaTodas', listaTodas)
+
         if (cancelled) return
 
         // Asegurar orden explícita por fecha de creación (ascendente)
@@ -93,13 +95,13 @@ export default function ConsultaHistorico({ onVolver }) {
           const tb = b?.creada_en ? new Date(b.creada_en).getTime() : 0
           return ta - tb
         })
-        console.log('[HISTORICO] todasOrdenadas', todasOrdenadas)
-        console.log("pba")
+
+
 
         // Filtrar por las cargas que realmente tienen registros y mantener el orden por creada_en
         const listaFiltrada = todasOrdenadas.filter((c) => idsUnicos.includes(c.id))
-        console.log('[HISTORICO] idsUnicos', idsUnicos)
-        console.log('[HISTORICO] listaFiltrada', listaFiltrada)
+
+
         if (listaFiltrada.length) {
           setCargas(listaFiltrada)
           setCargaId((prev) => (prev && listaFiltrada.some((c) => String(c.id) === String(prev)) ? prev : ''))
@@ -139,6 +141,7 @@ export default function ConsultaHistorico({ onVolver }) {
   }, [fechaDesde, registros])
 
   const cargarHistorico = async (mesIso) => {
+    const consulta = ++consultaRef.current
     setCargando(true)
     setError('')
     setCargaId('')
@@ -146,17 +149,10 @@ export default function ConsultaHistorico({ onVolver }) {
     try {
       const fechas = obtenerFechasDelMes(mesIso, hoy)
 
-      const resultados = await Promise.all(
-        fechas.map(async (fecha) => {
-          try {
-            return await obtenerRegistros(fecha)
-          } catch {
-            return []
-          }
-        })
-      )
-
-      const datos = resultados.flat()
+      const datos = fechas.length
+        ? await obtenerRegistrosRango(fechas[0], fechas[fechas.length - 1])
+        : []
+      if (consulta !== consultaRef.current) return
       datos.sort((a, b) => {
         const fechaA = `${a.fecha_certificacion || ''}T${String(a.hora || '0000').padStart(4, '0')}`
         const fechaB = `${b.fecha_certificacion || ''}T${String(b.hora || '0000').padStart(4, '0')}`
@@ -184,10 +180,11 @@ export default function ConsultaHistorico({ onVolver }) {
       setFechaDesde(fechaObjetivo)
       setFechaHasta(fechaObjetivo)
     } catch (err) {
+      if (consulta !== consultaRef.current) return
       setError(err?.message || 'No se pudieron cargar los registros')
       setRegistros([])
     } finally {
-      setCargando(false)
+      if (consulta === consultaRef.current) setCargando(false)
     }
   }
 

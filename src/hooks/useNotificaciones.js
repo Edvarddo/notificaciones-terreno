@@ -1,3 +1,5 @@
+import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
+import { calcularEstadisticas } from '../utils/estadisticas.js'
 import { useEffect, useRef, useState } from 'react'
 import {
   obtenerRegistros,
@@ -7,7 +9,6 @@ import {
   eliminarRegistroPorId,
   existeIdNotificacionEnFecha,
   actualizarRegistroPorId,
-  obtenerEstadisticas,
   obtenerTodasLasCargasDeUnDia,
   obtenerCargaActiva,
   obtenerCargaPorId,
@@ -193,17 +194,13 @@ function useNotificaciones({
   const sincronizarPendientes = async () => {
     if (!navigator.onLine || sincronizandoPendientesRef.current) return
 
-    const pendientesIniciales = await obtenerOperacionesPendientes().catch(() => [])
-
-    if (!pendientesIniciales.length) return
-
     sincronizandoPendientesRef.current = true
-    setSincronizandoPendientes(true)
 
     try {
       const pendientes = await refrescarPendientesSync()
 
       if (!pendientes.length) return
+      setSincronizandoPendientes(true)
 
       let sincronizados = 0
       let errores = 0
@@ -224,7 +221,7 @@ function useNotificaciones({
           const mensajeError = String(error?.message || '')
           const esConflicto = /duplicate|unique/i.test(mensajeError)
 
-          if (esConflicto) {
+          if (esConflicto && pendiente.tipo === 'guardarRegistro') {
             await eliminarOperacionPendiente(pendiente.id)
             sincronizados += 1
           } else {
@@ -237,8 +234,6 @@ function useNotificaciones({
           }
         }
       }
-
-      await refrescarPendientesSync().catch(() => { })
 
       if (sincronizados > 0) {
         setMensaje(`Sincronizados ${sincronizados} registro(s) pendientes`)
@@ -424,7 +419,7 @@ function useNotificaciones({
       const data = await obtenerRegistros(fechaCertificacion, cargaIdFinal)
       setRegistros(data)
 
-      const stats = await obtenerEstadisticas(fechaCertificacion, cargaIdFinal)
+      const stats = calcularEstadisticas(data)
 
       setEstadisticas(stats)
 
@@ -799,7 +794,7 @@ function useNotificaciones({
       showToast(msg, 'error')
       return { ok: false, error: msg }
     }
-    console.log('Registro eliminado:', ultimo)
+    if (import.meta.env.DEV) console.log('Registro eliminado:', ultimo)
     setMensaje('Eliminado')
     showToast(`Último registro ${ultimo.id_notificacion} eliminado`, 'warning')
     await cargar()
@@ -1094,6 +1089,7 @@ function useNotificaciones({
     observacion,
     comentarios,
     codigo_lote,
+    recargar = true,
   }) => {
     limpiarMensajes()
 
@@ -1133,10 +1129,14 @@ function useNotificaciones({
 
     showToast('Registro actualizado', 'success')
     setMensaje('Registro actualizado')
-    await cargar()
+    if (recargar) await cargar()
     return { ok: true }
   }
   
+  const actualizarRegistrosLote = async (filas) => {
+    return ejecutarActualizacionesLote(filas, actualizarRegistro, cargar)
+  }
+
   const eliminarRegistro = async (id, motivo) => {
     limpiarMensajes()
 
@@ -1335,6 +1335,7 @@ function useNotificaciones({
     eliminarUltimoRegistro,
     guardarLoteRegistros,
     actualizarRegistro,
+    actualizarRegistrosLote,
     finalizarCarga,
     eliminarRegistro
   }

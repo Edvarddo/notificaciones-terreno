@@ -51,25 +51,6 @@ function useLoteForm() {
       build: () =>
         'Se constata que la numeración no se encuentra y no existe un orden definido en el área.',
     },
-    COMIENZA: {
-      etiqueta: 'La numeración comienza en XXXX',
-      requiere: 1,
-      build: (v1) => (v1 ? `Se constata que la numeración comienza en ${v1}.` : 'Se constata que la numeración comienza en un valor determinado.'),
-    },
-    TERMINA: {
-      etiqueta: 'La numeración termina en YYYY',
-      requiere: 1,
-      build: (v1) => (v1 ? `Se constata que la numeración termina en ${v1}.` : 'Se constata que la numeración termina en un valor determinado.'),
-    },
-    ENTRE: {
-      etiqueta: 'La numeración está entre XXXX y YYYY',
-      requiere: 2,
-      build: (v1, v2) => {
-        if (v1 && v2) return `Se constata numeración entre ${v1} y ${v2}.`
-        if (v1) return `Se constata numeración a partir de ${v1}.`
-        return 'Se constata numeración en un rango no especificado.'
-      },
-    },
     SECTOR_TOMAS: {
       etiqueta: 'Sector tomas, sin nombre ni numeración a la vista',
       requiere: 0,

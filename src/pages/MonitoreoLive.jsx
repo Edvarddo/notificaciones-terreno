@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
@@ -421,11 +422,14 @@ function MonitoreoLive({
 
   useEffect(() => {
     mounted.current = true
+    let activo = true
+    let consultando = false
 
     if (soloLectura && esperandoCargaActiva && !cargaId) {
       setRegistros([])
       setPollingActive(false)
       return () => {
+        activo = false
         mounted.current = false
       }
     }
@@ -433,24 +437,29 @@ function MonitoreoLive({
     async function cargarInicial() {
       try {
         const data = await obtenerRegistros(fechaCertificacion, cargaId)
-        if (mounted.current) setRegistros(data || [])
+        if (activo) setRegistros(data || [])
       } catch (err) {
         console.error('Error cargando registros iniciales', err)
       }
     }
 
-    cargarInicial()
+    consultando = true
+    void cargarInicial().finally(() => { consultando = false })
 
     const pollInterval = setInterval(async () => {
+      if (!activo || consultando) return
+      consultando = true
       try {
         const data = await obtenerRegistros(fechaCertificacion, cargaId)
-        if (!mounted.current) return
+        if (!activo) return
 
         setRegistros(data || [])
         setLastRefetch(new Date())
         setRefetchCount((prev) => prev + 1)
       } catch (e) {
         console.warn('Polling error', e)
+      } finally {
+        consultando = false
       }
     }, 10000)
 
@@ -458,6 +467,7 @@ function MonitoreoLive({
     setPollingActive(true)
 
     return () => {
+      activo = false
       mounted.current = false
 
       if (pollingRef.current) {

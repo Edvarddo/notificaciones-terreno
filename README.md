@@ -1,16 +1,26 @@
-# React + Vite
+# Notificaciones Terreno
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicación React/Vite para registrar notificaciones individuales y por lotes, consultar históricos y mapas, monitorear cargas y exportar resúmenes mensuales. Utiliza Supabase como backend.
 
-Currently, two official plugins are available:
+## Desarrollo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requisitos: Node.js 22.18 o superior compatible con Vite y npm.
 
-## React Compiler
+- `npm ci`: instala dependencias del lockfile.
+- `npm run dev`: inicia el servidor de desarrollo HTTPS.
+- `npm run build`: compila la aplicación.
+- `npm run lint`: analiza código. La rama original tiene incidencias preexistentes.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Configura `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY` en un archivo `.env.local` con credenciales públicas del entorno de desarrollo, nunca con claves privilegiadas. No uses producción para ejecutar pruebas.
 
-## Expanding the ESLint configuration
+## Pruebas
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `npm test`: pruebas unitarias y de regresión con Node.js.
+- `npx playwright install chromium`: instala el navegador de pruebas.
+- `npm run test:browser`: compila y verifica las vistas con datos ficticios y solicitudes interceptadas. No requiere credenciales de Supabase ni llama a producción.
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/ruta/al/chrome npm run test:browser`: usa Chrome instalado localmente.
+- `NOTIFS_TEST_URL=http://127.0.0.1:4179 npm run test:browser`: compara con una compilación de referencia configurada con `VITE_SUPABASE_URL=https://notificaciones-test.invalid` y `VITE_SUPABASE_KEY=test-key-not-for-production`.
+
+La automatización de GitHub Actions solo ejecuta pruebas y compilación; no despliega.
+
+Consulta [la auditoría de optimización](docs/optimizacion.md) para el alcance y las validaciones pendientes.

@@ -1,3 +1,5 @@
+import { calcularEstadisticas } from '../utils/estadisticas.js'
+import { leerPaginas } from '../utils/paginacion.js'
 import { supabase } from '../lib/supabase'
 export async function obtenerCargaActiva(fechaCertificacion, userId) {
   const { data, error } = await supabase
@@ -10,7 +12,7 @@ export async function obtenerCargaActiva(fechaCertificacion, userId) {
     .limit(1)
     .maybeSingle()
 
-  console.log('[obtenerCargaActiva]', {
+  if (import.meta.env.DEV) console.log('[obtenerCargaActiva]', {
     fechaCertificacion,
     userId,
     data,
@@ -94,20 +96,17 @@ export async function obtenerOCrearCargaActiva(fechaCertificacion, userId) {
   }
 }
 
+export async function obtenerRegistrosRango(inicio, fin, cargaId = null) {
+  return leerPaginas(async (desde, hasta) => {
+    let query = supabase.from('notificaciones_terreno').select('*', { count: 'exact' })
+      .gte('fecha_certificacion', inicio).lte('fecha_certificacion', fin)
+    if (cargaId) query = query.eq('carga_id', cargaId)
+    return query.order('id', { ascending: false }).range(desde, hasta)
+  })
+}
+
 export async function obtenerRegistros(fechaCertificacion, cargaId = null) {
-  let query = supabase
-    .from('notificaciones_terreno')
-    .select('*')
-    .eq('fecha_certificacion', fechaCertificacion)
-
-  if (cargaId) {
-    query = query.eq('carga_id', cargaId)
-  }
-
-  const { data, error } = await query.order('id', { ascending: false })
-
-  if (error) throw error
-  return data
+  return obtenerRegistrosRango(fechaCertificacion, fechaCertificacion, cargaId)
 }
 
 export async function insertarRegistro(fila) {
@@ -158,51 +157,7 @@ export async function actualizarRegistroPorId(id, cambios) {
 }
 
 export async function obtenerEstadisticas(fechaCertificacion, cargaId = null) {
-  let query = supabase
-    .from('notificaciones_terreno')
-    .select('codigo_lote, es_no_urbana')
-    .eq('fecha_certificacion', fechaCertificacion)
-
-  if (cargaId) {
-    query = query.eq('carga_id', cargaId)
-  }
-
-  const { data, error } = await query
-
-  if (error) throw error
-
-  const registros = data || []
-  const cargaTotal = registros.length
-  const lotesAgrupados = new Map()
-
-  for (const registro of registros) {
-    const codigoLote = String(registro?.codigo_lote ?? '').trim().toUpperCase()
-
-    if (!codigoLote) {
-      continue
-    }
-
-    if (!lotesAgrupados.has(codigoLote)) {
-      lotesAgrupados.set(codigoLote, {
-        esNoUrbana: Boolean(registro?.es_no_urbana),
-      })
-      continue
-    }
-
-    const loteExistente = lotesAgrupados.get(codigoLote)
-    loteExistente.esNoUrbana = loteExistente.esNoUrbana || Boolean(registro?.es_no_urbana)
-  }
-
-  const puntos = lotesAgrupados.size
-  const rurales = [...lotesAgrupados.values()].filter((lote) => lote.esNoUrbana).length
-  const urbanas = Math.max(puntos - rurales, 0)
-
-  return {
-    cargaTotal,
-    puntos,
-    rurales,
-    urbanas,
-  }
+  return calcularEstadisticas(await obtenerRegistros(fechaCertificacion, cargaId))
 }
 
 export async function obtenerTodasLasCargasDeUnDia(fechaCertificacion) {
@@ -213,8 +168,8 @@ export async function obtenerTodasLasCargasDeUnDia(fechaCertificacion) {
     .order('creada_en', { ascending: true })
     .order('id', { ascending: true })
 
-  console.log('[CARGAS] fecha', fechaCertificacion)
-  console.log('[CARGAS] resultado', data)
+  if (import.meta.env.DEV) console.log('[CARGAS] fecha', fechaCertificacion)
+  if (import.meta.env.DEV) console.log('[CARGAS] resultado', data)
   if (error) throw error
   return data || []
 }
@@ -243,27 +198,13 @@ export async function obtenerResumenNotificaciones({ año, mes, dia = '' }) {
 
   // Trae todos los registros, incluso cuando el mes supera el límite de 1.000 filas de Supabase.
   // Las páginas se solicitan secuencialmente con un orden estable para evitar saltos.
-  const tamanoPagina = 500
-  const registros = []
-  let totalEsperado = null
-  for (let desde = 0; ; desde += tamanoPagina) {
-    const { data, error, count } = await supabase
-      .from('notificaciones_terreno')
-      .select('id, id_notificacion, fecha_certificacion, codigo_lote, codigo, hora, observacion, es_no_urbana', { count: 'exact' })
-      .gte('fecha_certificacion', inicio)
-      .lte('fecha_certificacion', fin)
-      .order('id', { ascending: true })
-      .range(desde, desde + tamanoPagina - 1)
-
-    if (error) throw new Error(`No se pudo cargar el resumen mensual (página ${Math.floor(desde / tamanoPagina) + 1}): ${error.message}`)
-    if (totalEsperado === null) totalEsperado = count
-    if (totalEsperado === null) throw new Error('Supabase no informó el total de registros. Resumen mensual incompleto.')
-    const pagina = data || []
-    registros.push(...pagina)
-    if (registros.length >= totalEsperado) break
-    if (pagina.length === 0) throw new Error(`Resumen mensual incompleto: llegaron ${registros.length} de ${totalEsperado} registros.`)
-  }
-  if (registros.length !== totalEsperado) throw new Error(`El total de registros cambió durante la consulta (${registros.length} de ${totalEsperado}). Recarga el resumen mensual.`)
+  const registros = await leerPaginas((desde, hasta) => supabase
+    .from('notificaciones_terreno')
+    .select('id, id_notificacion, fecha_certificacion, codigo_lote, codigo, hora, observacion, es_no_urbana', { count: 'exact' })
+    .gte('fecha_certificacion', inicio)
+    .lte('fecha_certificacion', fin)
+    .order('id', { ascending: true })
+    .range(desde, hasta))
   const porDia = new Map()
 
   for (const r of registros) {

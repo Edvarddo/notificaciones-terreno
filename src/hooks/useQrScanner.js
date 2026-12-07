@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Html5Qrcode } from 'html5-qrcode'
 import { playBeep } from '../lib/sounds'
 
 export default function useQrScanner({ qrRegionId = 'qr-reader', onDetected, onError } = {}) {
@@ -7,6 +6,7 @@ export default function useQrScanner({ qrRegionId = 'qr-reader', onDetected, onE
   const [zoom, setZoom] = useState(1)
   const instanceRef = useRef(null)
   const startingRef = useRef(false)
+  const inicioRef = useRef(0)
   const lastCodeRef = useRef(null)
   const lastTimeRef = useRef(0)
   const DEBOUNCE_MS = 500
@@ -74,7 +74,7 @@ export default function useQrScanner({ qrRegionId = 'qr-reader', onDetected, onE
     void aplicarZoom(1)
   }
 
-  const iniciarConCamara = async (html5Qr, config) => {
+  const iniciarConCamara = async (html5Qr, config, Html5Qrcode) => {
     try {
       await startWithSource(html5Qr, config, { facingMode: { exact: 'environment' } })
       return
@@ -105,6 +105,7 @@ export default function useQrScanner({ qrRegionId = 'qr-reader', onDetected, onE
   }
 
   const detenerEscaneo = async () => {
+    inicioRef.current += 1
     startingRef.current = false
     lastCodeRef.current = null
     lastTimeRef.current = 0
@@ -140,23 +141,31 @@ export default function useQrScanner({ qrRegionId = 'qr-reader', onDetected, onE
       return Promise.resolve()
     }
 
+    const inicio = ++inicioRef.current
     startingRef.current = true
     setEscaneando(true)
     window.requestAnimationFrame(() => centrarLector())
 
     const iniciar = async () => {
       try {
+        const { Html5Qrcode } = await import('html5-qrcode')
+        if (inicio !== inicioRef.current) return
         const html5Qr = new Html5Qrcode(qrRegionId, { verbose: false })
         instanceRef.current = html5Qr
         const config = { fps: 10, qrbox: { width: 300, height: 300 }, disableFlip: false }
-        await iniciarConCamara(html5Qr, config)
+        await iniciarConCamara(html5Qr, config, Html5Qrcode)
+        if (inicio !== inicioRef.current) {
+          try { await html5Qr.stop(); await html5Qr.clear() } catch { /* closed meanwhile */ }
+          return
+        }
         window.setTimeout(() => centrarLector(), 100)
       } catch (error) {
+        if (inicio !== inicioRef.current) return
         onError?.(`No se pudo iniciar la cámara: ${error?.message || error}`)
         setEscaneando(false)
         instanceRef.current = null
       } finally {
-        startingRef.current = false
+        if (inicio === inicioRef.current) startingRef.current = false
       }
     }
 
