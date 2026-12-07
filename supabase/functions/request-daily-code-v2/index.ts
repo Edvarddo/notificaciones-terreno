@@ -27,19 +27,7 @@ async function limitResponse(userId: string, operation: string, headers: Record<
 
 
 function isAllowedOrigin(origin: string) {
-  if (additionalOrigins.includes(origin)) return true
-  return (
-    origin === 'http://localhost:5173' ||
-    origin === 'http://localhost:5174' ||
-    origin === 'https://localhost:5173' ||
-    origin === 'https://notis-dev.vercel.app' ||
-    origin === 'https://localhost:5174' ||
-    origin === 'http://127.0.0.1:5173' ||
-    origin === 'http://127.0.0.1:5174' ||
-    origin === 'https://notificaciones-terreno.vercel.app' ||
-    /^https?:\/\/192\.168\.1\.([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]):5173$/.test(origin) ||
-    /^https?:\/\/192\.168\.1\.([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]):5174$/.test(origin)
-  )
+ return (Deno.env.get('TERRENO_V2_ALLOWED_ORIGINS')||'').split(',').map(v=>v.trim()).filter(Boolean).includes(origin)
 }
 
 function buildCorsHeaders(req: Request) {
@@ -48,10 +36,11 @@ function buildCorsHeaders(req: Request) {
   return {
     'Access-Control-Allow-Origin': isAllowedOrigin(requestOrigin)
       ? requestOrigin
-      : 'https://notificaciones-terreno.vercel.app',
+      : 'null',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey, x-client-info',
-    'Access-Control-Allow-Credentials': 'true',
+    'Cache-Control': 'no-store',
+    'Vary': 'Origin',
   }
 }
 

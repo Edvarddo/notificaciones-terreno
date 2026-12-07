@@ -1,3 +1,4 @@
+import {crearTokenV2,hashTokenV2} from '../supabase/functions/_shared/sesion-v2.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -10,7 +11,7 @@ async function load(slug,db,send){
  const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
  const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
  let handler
- runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,crearTokenV2,hashTokenV2,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
  assert.equal(typeof handler,'function')
  return handler
 }
@@ -29,7 +30,7 @@ test('ambas funciones OTP v2 consumen el límite antes de consultar códigos o e
 test('solicitud y verificación reales de los handlers v2, con DB y correo simulados',async()=>{
  const codes=[],mails=[]
  const db={
-  rpc:async()=>({data:{allowed:true,retry_after:0}}),
+  rpc:async(name)=>({data:name==='terreno_crear_sesion_v2'?true:{allowed:true,retry_after:0}}),
   from(table){
    const filters={};let mode='select',value
    const q={select(){return q},eq(k,v){filters[k]=v;return q},gte(){return q},limit(){return q},
@@ -50,5 +51,5 @@ test('solicitud y verificación reales de los handlers v2, con DB y correo simul
  const wrong=code==='000000'?'000001':'000000'
  assert.equal((await verify(req({user_id:A,code:wrong}))).status,401)
  const response=await verify(req({user_id:A,code}));assert.equal(response.status,200,await response.clone().text())
- const result=await response.json();assert.equal(result.user_id,A);assert.equal(result.ok,true);assert.equal(result.access_token.split('.').length,2)
+ const result=await response.json();assert.equal(result.user_id,A);assert.equal(result.ok,true);assert.match(result.access_token,/^v2[.][a-f0-9]{64}$/)
 })

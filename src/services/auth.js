@@ -1,8 +1,9 @@
+import {backendSeguro} from './terrenoSeguro.js'
 import { SOLO_LECTURA } from "../utils/soloLectura.js"
-const BASE = import.meta.env.VITE_SUPABASE_URL || 'https://xshskpzrkiieyfowalxz.supabase.co'
-const VERIFY_URL = import.meta.env.VITE_VERIFY_DAILY_CODE_URL || `${BASE}/functions/v1/verify-daily-code`
-const VALIDATE_URL = import.meta.env.VITE_VALIDATE_ACCESS_SESSION_URL || `${BASE}/functions/v1/validate-access-session`
-const REQUEST_URL = import.meta.env.VITE_REQUEST_DAILY_CODE_URL || `${BASE}/functions/v1/request-daily-code`
+const BASE = import.meta.env.VITE_SUPABASE_URL || (backendSeguro?'':'https://xshskpzrkiieyfowalxz.supabase.co')
+const VERIFY_URL = import.meta.env.VITE_VERIFY_DAILY_CODE_URL || `${BASE}/functions/v1/verify-daily-code${backendSeguro?'-v2':''}`
+const VALIDATE_URL = import.meta.env.VITE_VALIDATE_ACCESS_SESSION_URL || `${BASE}/functions/v1/validate-access-session${backendSeguro?'-v2':''}`
+const REQUEST_URL = import.meta.env.VITE_REQUEST_DAILY_CODE_URL || `${BASE}/functions/v1/request-daily-code${backendSeguro?'-v2':''}`
 const TOKEN = 'daily_access_token', EXPIRES = 'daily_session_expires_at', USER = 'daily_access_user_id'
 async function json(res) { try { return await res.json() } catch { return {} } }
 function diagnosticarToken(token) {
@@ -32,7 +33,7 @@ export async function verifyDailyCode(code, userId) {
     const body = await json(res)
     if (!res.ok || body?.ok !== true) return {ok:false,error:body.error || `HTTP ${res.status}`}
     if (typeof body.access_token !== 'string' || body.access_token.split('.').length !== 2 || !body.user_id || !body.session_expires_at || Date.parse(body.session_expires_at) <= Date.now()) return {ok:false,error:'El servidor no entregó una sesión válida'}
-    diagnosticarToken(body.access_token)
+    if(!backendSeguro)diagnosticarToken(body.access_token)
     const verified = await validateAccessSession(body.access_token)
     if (!verified.ok || verified.user_id !== body.user_id) return {ok:false,error:`El código fue aceptado, pero la sesión no pudo validarse: ${verified.error || 'identidad no coincidente'}`}
     clearAccessSession()
@@ -64,4 +65,11 @@ export async function requestDailyCode(userId) {
   if (SOLO_LECTURA) return { ok: false, error: "Usa el código diario existente. Este entorno no genera nuevos códigos." }
   try {const res=await fetch(REQUEST_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId})});const body=await json(res);return res.ok?body:{ok:false,error:body.error || `HTTP ${res.status}`}}
   catch(e){return {ok:false,error:e?.message || 'Error de red'}}
+}
+export async function revokeAccessSession(token){
+ if(!backendSeguro||!token)return {ok:true}
+ try{
+  const res=await fetch(VALIDATE_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'logout'})})
+  const body=await json(res);return {ok:res.ok&&body.ok===true}
+ }catch{return {ok:false}}
 }

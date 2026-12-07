@@ -1,0 +1,15 @@
+# Local staging configuration. Custom daily tokens are validated inside handlers.
+# Do not link or deploy this project to the production ref.
+project_id = "notificaciones-terreno-seguridad-local"
+[functions.request-daily-code-v2]
+verify_jwt = false
+[functions.verify-daily-code-v2]
+verify_jwt = false
+[functions.validate-access-session-v2]
+verify_jwt = false
+[functions.get-access-users-v2]
+verify_jwt = false
+[functions.admin-users-v2]
+verify_jwt = false
+[functions.terreno-seguro-v2]
+verify_jwt = false

@@ -106,5 +106,16 @@ test('integración API, SQL y trigger real, corte de permisos y reversión sin d
   await db.exec('set role anon')
   assert.equal(Number((await db.query('select count(*) as n from public.users')).rows[0].n),3)
   assert.equal(Number((await db.query('select count(*) as n from public.notificaciones_terreno')).rows[0].n),1)
+
+  const diaOffline='2026-12-06'
+  const sinCarga={...fila,id_notificacion:'QA-RECUPERADO',fecha_certificacion:diaOffline,carga_id:null}
+  const recuperar={propietario:A,operacion_id:'20000000-0000-4000-8000-000000000099',filas:[sinCarga],asignar_carga:true}
+  await db.exec('reset role;set role service_role')
+  await call('token-b','replay_offline',recuperar,403)
+  await call('token-a','replay_offline',{...recuperar,asignar_carga:false},400)
+  const rec=await call('token-a','replay_offline',recuperar)
+  assert.equal(rec.reutilizado,false);assert.ok(rec.resultado.carga_id)
+  assert.equal((await call('token-a','replay_offline',recuperar)).resultado.carga_id,rec.resultado.carga_id)
+  assert.equal(Number((await db.query("select count(*) as n from public.notificaciones_terreno where id_notificacion='QA-RECUPERADO'")).rows[0].n),1)
  }finally{await db.close()}
 })

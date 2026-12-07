@@ -38,11 +38,18 @@ export default function DailyCodePage({
     }
   }, [codeRequested])
 
+  const enviarCodigo = async (manual = false) => {
+    if (!isComplete || verifying || !selectedUserId || submittedRef.current) return
+    const clave = selectedUserId + ':' + code
+    if (!manual && lastSubmittedCodeRef.current === clave) return
+    submittedRef.current = true
+    lastSubmittedCodeRef.current = clave
+    try { await onSubmit(code, selectedUserId) }
+    finally { submittedRef.current = false }
+  }
+
   useEffect(() => {
-    if (isComplete && !verifying && code !== lastSubmittedCodeRef.current) {
-      lastSubmittedCodeRef.current = code
-      onSubmit(code, selectedUserId)
-    }
+    void enviarCodigo()
   }, [code, isComplete, verifying, onSubmit, selectedUserId])
 
   const focusIndex = (index) => {
@@ -79,10 +86,7 @@ export default function DailyCodePage({
       return nextDigits
     })
 
-    requestAnimationFrame(() => {
-      const targetIndex = Math.min(CODE_LENGTH - 1, index + chars.length)
-      focusIndex(targetIndex)
-    })
+    focusIndex(Math.min(CODE_LENGTH - 1, index + chars.length))
   }
 
   const handleKeyDown = (index, event) => {
@@ -141,8 +145,7 @@ export default function DailyCodePage({
 
     if (!isComplete || verifying || !selectedUserId) return
 
-    submittedRef.current = true
-    await onSubmit(code, selectedUserId)
+    await enviarCodigo(true)
   }
 
   const handleClear = () => {

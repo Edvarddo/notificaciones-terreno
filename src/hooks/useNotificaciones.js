@@ -1,5 +1,5 @@
 import { backendSeguro, mutacionSegura } from '../services/terrenoSeguro.js'
-import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo } from '../utils/offlineSeguro.js'
+import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo, fechaAsignable } from '../utils/offlineSeguro.js'
 import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
@@ -162,7 +162,8 @@ function useNotificaciones({
           pendiente.tipo === 'guardarRegistro'
             ? `Registro ${pendiente.payload?.id_notificacion || ''}`.trim()
             : `Lote ${Array.isArray(pendiente.payload?.filas) ? pendiente.payload.filas.length : 0} reg(s)`,
-        fecha: pendiente.payload?.fecha_certificacion || '',
+        fecha: pendiente.payload?.fecha_certificacion || pendiente.payload?.filas?.[0]?.fecha_certificacion || '',
+        fechaAsignable: backendSeguro && !pendiente.asignar_carga ? fechaAsignable(pendiente,sessionUserId) : null,
         codigo:
           pendiente.payload?.codigo ||
           pendiente.payload?.filas?.[0]?.codigo ||
@@ -255,6 +256,16 @@ function useNotificaciones({
       }
 
       if (sincronizados > 0) {
+        if(backendSeguro){
+          try{
+            const activa=await obtenerCargaActiva(fechaCertificacion,sessionUserId)
+            if(activa?.id){
+              setCargaActivaId(activa.id)
+              setNumeroCarga(await calcularNumeroCargaPorFecha(activa.id))
+              await cargar(activa.id)
+            }
+          }catch(error){console.warn('[sync] No se pudo refrescar la carga activa',error)}
+        }
         setMensaje(`Sincronizados ${sincronizados} registro(s) pendientes`)
         showToast(
           `${sincronizados} registros sincronizados`,
@@ -282,6 +293,19 @@ function useNotificaciones({
       sincronizandoPendientesRef.current = false
       setSincronizandoPendientes(false)
     }
+  }
+
+  const confirmarAsignacionPendiente=async(id)=>{
+    if(!backendSeguro||SOLO_LECTURA||sincronizandoPendientesRef.current)return
+    try{
+      const op=(await obtenerOperacionesPendientes()).find(p=>p.id===id)
+      const fecha=op&&fechaAsignable(op,sessionUserId)
+      if(!fecha)throw Error('No se puede asignar esta operación')
+      if(!window.confirm('¿Usar o crear una carga propia del '+fecha+' para sincronizar estos registros?'))return
+      await actualizarOperacionPendiente(id,{asignar_carga:true,lastError:null})
+      await refrescarPendientesSync()
+      await sincronizarPendientes()
+    }catch(error){setErrorMsg(error?.message||'No se pudo preparar la recuperación')}
   }
 
   useEffect(() => {
@@ -1396,6 +1420,7 @@ function useNotificaciones({
     sincronizandoPendientes,
     pendientesDetalle,
     pendientesPorTipo,
+    confirmarAsignacionPendiente,
     cargaFinalizada,
     setMensaje,
     setErrorMsg,

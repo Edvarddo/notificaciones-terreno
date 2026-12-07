@@ -25,7 +25,12 @@ export function validateAction(body) {
       if (!only(p,new Set(['inicio','fin','offset','limit',...(body.action==='consultar_registros'?['carga_id']:[])])) || !fechaOk(p.inicio) || !fechaOk(p.fin) || p.fin<p.inicio || Date.parse(p.fin)-Date.parse(p.inicio)>366*86400000 || !Number.isInteger(p.offset) || p.offset<0 || p.offset>1000000 || !Number.isInteger(p.limit) || p.limit<1 || p.limit>500 || (p.carga_id!=null && !uuid.test(String(p.carga_id)))) return null
       return {action:body.action,payload:p}
     case 'replay_offline':
-      if (!only(p,new Set(['propietario','operacion_id','filas'])) || !uuid.test(String(p.propietario||'')) || !uuid.test(String(p.operacion_id||'')) || !validateAction({action:'insertar',payload:{filas:p.filas}})) return null
+      if (!only(p,new Set(['propietario','operacion_id','filas','asignar_carga'])) || !uuid.test(String(p.propietario||'')) || !uuid.test(String(p.operacion_id||''))) return null
+      if(p.asignar_carga===true){
+        if(!Array.isArray(p.filas)||!p.filas.length||p.filas.length>500||!fechaOk(p.filas[0]?.fecha_certificacion)||!p.filas.every(f=>object(f)&&f.carga_id==null&&f.fecha_certificacion===p.filas[0].fecha_certificacion))return null
+        // Validate the same fields with a placeholder UUID; actual assignment occurs in PostgreSQL.
+        if(!validateAction({action:'insertar',payload:{filas:p.filas.map(f=>({...f,carga_id:p.operacion_id}))}}))return null
+      } else if('asignar_carga' in p || !validateAction({action:'insertar',payload:{filas:p.filas}}))return null
       return {action:body.action,payload:p}
     case 'listar_reportes':
     case 'crear_carga':
@@ -50,7 +55,7 @@ export function validateAction(body) {
 
 export const rpcForAction = action => ['crear_carga','cerrar_carga','listar_reportes','recuperar_reporte'].includes(action) ? 'terreno_carga_v2' : ['consultar_registros','consultar_cargas','consultar_carga_id','existe_notificacion'].includes(action) ? 'terreno_consulta_v2' : action==='replay_offline' ? 'terreno_replay_v2' : 'terreno_mutacion_v2'
 
-export function createHandler({verifySession,execute,origins=[]}) {
+export function createHandler({verifySession,execute,origins=/** @type {string[]} */ ([])}) {
   return async request=>{
     const origin=request.headers.get('Origin')
     const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,content-type,apikey,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'}

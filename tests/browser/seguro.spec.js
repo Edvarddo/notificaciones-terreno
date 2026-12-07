@@ -1,13 +1,16 @@
 import {readFile} from 'node:fs/promises'
 import {test,expect} from '@playwright/test'
 const A='10000000-0000-4000-8000-000000000001',C='20000000-0000-4000-8000-000000000001',fecha='2026-12-07'
-const token='fake.token'
+const token='v2.'+'a'.repeat(64)
 const rows=[
  {id:1,id_notificacion:'12345678',fecha_certificacion:fecha,codigo_lote:'L1',codigo:'D2',hora:'0900',observacion:'.',es_no_urbana:false,latitud:-22.46,longitud:-68.93,carga_id:C},
  {id:2,id_notificacion:'12345679',fecha_certificacion:fecha,codigo_lote:'L2',codigo:'E1',hora:'0910',observacion:'.',es_no_urbana:true,latitud:-22.48,longitud:-68.95,carga_id:C}]
-async function mock(page,{loggedIn=false}={}){
- const requests={rest:[],secure:[]}
+async function mock(page,{loggedIn=false,initialActive=true}={}){
+ const requests={rest:[],secure:[],auth:[],payloads:[]}
+ let revoked=false,reportStatus='pendiente',active=initialActive
+ const registros=initialActive?structuredClone(rows):[]
  await page.clock.setFixedTime(new Date(fecha+'T15:00:00Z'))
+ await page.addInitScript(()=>localStorage.setItem('gps_inicializado','true'))
  if(loggedIn)await page.addInitScript(({A,token})=>{localStorage.setItem('daily_access_user_id',A);localStorage.setItem('daily_access_token',token)},{A,token})
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url())
@@ -18,15 +21,36 @@ async function mock(page,{loggedIn=false}={}){
   if(u.pathname.includes('/rest/v1/')){requests.rest.push(u.pathname);return route.fulfill({status:403,json:{message:'No public grants'},headers})}
   const reply=(json,status=200)=>route.fulfill({status,json,headers})
   if(u.pathname.endsWith('/get-access-users-v2'))return reply({ok:true,users:[{id:A,initials:'QA'}]})
-  if(u.pathname.endsWith('/validate-access-session'))return reply({ok:true,user_id:A,session_expires_at:fecha+'T19:00:00Z'})
-  if(u.pathname.endsWith('/admin-users'))return reply({ok:true,isAdmin:false})
+  if(u.pathname.endsWith('/request-daily-code-v2')){requests.auth.push('request');return reply({ok:true,message:'Código enviado (simulación)'})}
+  if(u.pathname.endsWith('/verify-daily-code-v2')){
+    requests.auth.push('verify')
+    const body=route.request().postDataJSON()
+    if(body.code!=='123456'||body.user_id!==A)return reply({ok:false,error:'Código incorrecto'},401)
+    return reply({ok:true,user_id:A,access_token:token,session_expires_at:fecha+'T19:00:00Z'})
+  }
+  if(u.pathname.endsWith('/validate-access-session-v2')){
+    if(route.request().postData()?.includes('logout')){revoked=true;requests.auth.push('logout');return reply({ok:true})}
+    requests.auth.push('validate')
+    return !revoked&&route.request().headers().authorization==='Bearer '+token?reply({ok:true,user_id:A,session_expires_at:fecha+'T19:00:00Z'}):reply({ok:false,error:'Sesión inválida'},401)
+  }
+  if(u.pathname.endsWith('/admin-users-v2'))return reply({ok:true,isAdmin:false})
   if(u.pathname.endsWith('/terreno-seguro-v2')){
     const p=route.request().postDataJSON()
-    requests.secure.push(p.action)
+    requests.secure.push(p.action);requests.payloads.push(p)
     if(route.request().headers().authorization!=='Bearer '+token)return reply({ok:false,error:'Sesión requerida'},401)
-    if(p.action==='consultar_registros')return reply({ok:true,data:{data:rows,count:rows.length}})
-    if(p.action==='consultar_cargas')return reply({ok:true,data:{data:[{id:C,estado:'activa',fecha_certificacion:fecha,creada_en:fecha+'T12:00:00Z',user_id:A}],count:1}})
-    if(p.action==='consultar_carga_id')return reply({ok:true,data:{id:C,estado:'activa'}})
+    if(p.action==='consultar_registros')return reply({ok:true,data:{data:registros,count:registros.length}})
+    if(p.action==='consultar_cargas')return reply({ok:true,data:{data:[{id:C,estado:active?'activa':'cerrada',fecha_certificacion:fecha,creada_en:fecha+'T12:00:00Z',user_id:A}],count:1}})
+    if(p.action==='consultar_carga_id')return reply({ok:true,data:{id:C,estado:active?'activa':'cerrada',user_id:A,fecha_certificacion:fecha}})
+    if(p.action==='existe_notificacion')return reply({ok:true,data:{existe:registros.some(r=>r.id_notificacion===p.payload.id_notificacion)}})
+    if(p.action==='crear_carga')return reply({ok:true,data:{id:C,estado:'activa',user_id:A,fecha_certificacion:fecha}})
+    if(p.action==='replay_offline'){
+      if(p.payload.asignar_carga===true)active=true
+      for(const row of p.payload.filas)registros.unshift({...row,carga_id:row.carga_id||C,id:registros.length+1})
+      return reply({ok:true,data:{resultado:{count:p.payload.filas.length,...(p.payload.asignar_carga?{carga_id:C}:{})},reutilizado:false}})
+    }
+    if(p.action==='listar_reportes')return reply({ok:true,data:[{carga_id:C,fecha,estado:reportStatus}]})
+    if(p.action==='recuperar_reporte'){reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
+    if(p.action==='cerrar_carga'){active=false;reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
   }
   return reply({ok:false,error:'No mock'},404)
  })
@@ -91,4 +115,75 @@ test('IndexedDB conserva propietario y UUID después de recarga; solo borra con 
   return {same:item.operacion_id===op.operacion_id&&item.propietario===A,other:other.estado,calls,failed,pendingBefore,pendingAfter:(await q.obtenerOperacionesPendientes()).length}
  },{A,op})
  expect(r).toEqual({same:true,other:'otro_usuario',calls:0,failed:true,pendingBefore:1,pendingAfter:0})
+})
+
+
+test('inicio real mediante código y revocación desde interfaz (proveedor simulado)',async({page})=>{
+ const req=await mock(page)
+ await page.goto('/resumen-mensual')
+ await page.locator('.auth-user-current').click()
+ await page.locator('.auth-user-item').click()
+ await page.getByRole('button',{name:'Solicitar',exact:true}).click()
+ await expect(page.locator('.auth-code-slot')).toHaveCount(6)
+ await page.locator('.auth-code-slot').first().evaluate(el=>{
+  const data=new DataTransfer();data.setData('text/plain','123456')
+  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+ })
+ await expect(page.getByRole('heading',{name:'Resumen mensual'})).toBeVisible()
+ await expect(page.locator('.rm-kpi strong')).toHaveText(['2','2','1','1'])
+ expect(req.auth).toContain('request');expect(req.auth.filter(x=>x==='verify')).toHaveLength(1);expect(req.auth).toContain('validate')
+ await page.getByRole('button',{name:'Abrir sesión'}).click()
+ page.once('dialog',d=>d.accept())
+ await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Acceso a terreno'})).toBeVisible()
+ await expect.poll(()=>req.auth.includes('logout')).toBe(true)
+ expect(req.rest).toEqual([])
+})
+
+test('registro individual y recuperación del panel de reportes en la interfaz segura',async({page,context})=>{
+ await context.grantPermissions(['geolocation'])
+ await context.setGeolocation({latitude:-22.46,longitude:-68.93,accuracy:10})
+ const req=await mock(page,{loggedIn:true})
+ await page.goto('/')
+ await expect(page.getByPlaceholder('Ej: 18099912')).toBeVisible()
+ await page.getByPlaceholder('Ej: 18099912').fill('87654321')
+ await page.getByPlaceholder('Ej: D2').fill('D2')
+ await page.getByRole('button',{name:'Guardar',exact:true}).click()
+ await expect.poll(()=>req.secure.includes('replay_offline')).toBe(true)
+ const saved=req.payloads.find(p=>p.action==='replay_offline').payload
+ expect(saved.propietario).toBe(A);expect(saved.filas[0].id_notificacion).toBe('87654321');expect(saved.filas[0].carga_id).toBe(C)
+ await page.getByRole('button',{name:'Estado de reportes de cierre'}).click()
+ await expect(page.getByText('Pendiente de envío',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Procesar reporte pendiente'}).click()
+ await expect(page.getByText('Aceptado por proveedor',{exact:true})).toBeVisible()
+ expect(req.rest).toEqual([])
+})
+
+
+test('pantalla móvil: primer registro sin internet se conserva y asigna al recuperar conexión',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844})
+ await context.grantPermissions(['geolocation'])
+ await context.setGeolocation({latitude:-22.46,longitude:-68.93,accuracy:10})
+ const req=await mock(page,{loggedIn:true,initialActive:false})
+ await page.goto('/')
+ await expect(page.getByPlaceholder('Ej: 18099912')).toBeVisible()
+ await expect.poll(()=>req.secure.includes('consultar_cargas')).toBe(true)
+ await context.setOffline(true)
+ await page.getByPlaceholder('Ej: 18099912').fill('87654320')
+ await page.getByPlaceholder('Ej: D2').fill('D2')
+ await page.getByRole('button',{name:'Guardar',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toBeVisible({timeout:10000})
+ expect(req.secure).not.toContain('replay_offline')
+ await context.setOffline(false)
+ await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toBeEnabled()
+ page.once('dialog',d=>d.accept())
+ await page.getByRole('button',{name:'Asignar carga de '+fecha}).click()
+ await expect.poll(()=>req.payloads.some(p=>p.action==='replay_offline'&&p.payload.asignar_carga===true)).toBe(true)
+ const request=req.payloads.find(p=>p.action==='replay_offline')
+ expect(request.payload.filas[0].id_notificacion).toBe('87654320')
+ expect(request.payload.filas[0].carga_id).toBeNull()
+ expect(request.payload.propietario).toBe(A)
+ await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toHaveCount(0)
+ await expect(page.getByText('87654320',{exact:true}).first()).toBeVisible()
+ expect(req.rest).toEqual([])
 })

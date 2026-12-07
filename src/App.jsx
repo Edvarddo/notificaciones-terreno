@@ -1114,6 +1114,8 @@ function App({ sessionUserId,
 
                       </div>
 
+                      {pendiente.fechaAsignable && <button type="button" className="boton-secundario" onClick={()=>notificaciones.confirmarAsignacionPendiente(pendiente.id)}>Asignar carga de {pendiente.fechaAsignable}</button>}
+
                       {pendiente.lastError ? (
 
                         <p className="pendiente-item-error">Ultimo error: {pendiente.lastError}</p>

@@ -5,12 +5,24 @@ export function prepararOperacionOffline(op,actor,crearId=()=>crypto.randomUUID(
   if(!Array.isArray(filas)||!filas.length)throw Error('Operación offline inválida')
   return {...op,propietario:actor,operacion_id:crearId()}
 }
+const filasDe=op=>op.tipo==='guardarRegistro'?[op.payload]:op.tipo==='guardarLote'?op.payload?.filas:null
+const fechaValida=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
+export function fechaAsignable(op,actor){
+ if(!uuid.test(String(actor||''))||op.propietario!==actor||!uuid.test(String(op.operacion_id||'')))return null
+ const filas=filasDe(op)
+ const fecha=filas?.[0]?.fecha_certificacion
+ return Array.isArray(filas)&&filas.length>0&&filas.length<=500&&fechaValida(fecha)&&filas.every(f=>f?.carga_id==null&&f.fecha_certificacion===fecha)?fecha:null
+}
 export function evaluarPendiente(op,actor){
   if(!uuid.test(String(actor||'')))return {estado:'sesion_requerida'}
   if(!uuid.test(String(op.propietario||''))||!uuid.test(String(op.operacion_id||'')))return {estado:'revision_legacy'}
   if(op.propietario!==actor)return {estado:'otro_usuario'}
   const filas=op.tipo==='guardarRegistro'?[op.payload]:op.tipo==='guardarLote'?op.payload?.filas:null
-  if(!Array.isArray(filas)||!filas.length||filas.some(f=>!uuid.test(String(f?.carga_id||''))))return {estado:'revision_carga'}
+  if(!Array.isArray(filas)||!filas.length)return {estado:'revision_carga'}
+  if(filas.some(f=>!uuid.test(String(f?.carga_id||'')))){
+    if(!fechaAsignable(op,actor)||op.asignar_carga!==true)return {estado:'revision_carga'}
+    return {estado:'listo',payload:{propietario:actor,operacion_id:op.operacion_id,filas,asignar_carga:true}}
+  }
   return {estado:'listo',payload:{propietario:actor,operacion_id:op.operacion_id,filas}}
 }
 export async function sincronizarOperacionSegura(op,actor,send){

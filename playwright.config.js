@@ -13,7 +13,7 @@ export default defineConfig({
       : {},
   },
   webServer: process.env.NOTIFS_TEST_URL ? undefined : {
-    command: 'npm run build && npm run preview -- --config tests/preview.config.js --host 127.0.0.1 --port 4178 --strictPort',
+    command: 'npm run build && node tests/serve-build.mjs 4178',
     url: 'http://127.0.0.1:4178',
     reuseExistingServer: false,
     ignoreHTTPSErrors: true,

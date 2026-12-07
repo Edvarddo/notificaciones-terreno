@@ -19,3 +19,8 @@
 - Migrar clientes y funciones, comprobar operación con las rutas v2, desactivar acceso legado que podría evitar controles, retirar permisos públicos mediante migración revisada. Validar que no quedan accesos directos sin autorización. Ejecutar asesores de seguridad y rendimiento.
 - Si falla una comprobación crítica, detener corte y usar reversión coordinada de frontend/funciones/permisos. Restituir permisos anteriores también restituye el riesgo; minimizar el tiempo con permisos abiertos. No revertir datos ni sobrescribir producción como prueba.
 - No activar VITE_TERRENO_SECURE_API en un despliegue conectado a datos reales hasta completar y aprobar todas las puertas.
+
+## Validación local reproducible (fase 7)
+Desde el directorio del candidato, ejecutar npm test, npm run test:browser y npm run test:browser:secure. Para PostgreSQL nativo ejecutar python3 scripts/validar-postgres-nativo.py. Para los seis handlers Deno con HTTP, PostgREST y PostgreSQL, ejecutar python3 scripts/validar-staging-local.py (requiere herramientas locales y dependencias Deno en caché). Los scripts crean datos ficticios, usan loopback y limpian sus instancias. No apuntar estas pruebas a producción.
+
+El respaldo lógico real aún no existe. El script scripts/respaldo-publico-produccion.sh se ejecuta únicamente con host/usuario exactos del panel Connect, contraseña ingresada localmente y autorización; verificar restauración en base independiente. No introducir contraseñas en chats ni repositorios. El ensayo sintético de pg_dump/pg_restore ya pasó. Mantener bloqueo del corte hasta verificar datos reales, gateway hospedado y destinatario de correo de prueba. No activar flag seguro en producción ni desactivar rutas antiguas sin coordinar.

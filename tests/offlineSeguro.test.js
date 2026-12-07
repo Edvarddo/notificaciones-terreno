@@ -44,3 +44,20 @@ test('si IndexedDB no confirma almacenamiento no se envía nada',async()=>{
  await assert.rejects(registrarConRecibo({tipo:'guardarRegistro',payload:fila},a,{crearId:()=>id,persist:async()=>{throw Error('disk')},send:async()=>{sent++}}))
  assert.equal(sent,0)
 })
+
+
+test('asignación offline explícita solo para propietario y fecha original sin carga',async()=>{
+ const {fechaAsignable}=await import('../src/utils/offlineSeguro.js')
+ const pending={...op,payload:{...fila,carga_id:null}}
+ assert.equal(fechaAsignable(pending,a),fila.fecha_certificacion)
+ assert.equal(fechaAsignable(pending,b),null)
+ assert.equal(evaluarPendiente(pending,a).estado,'revision_carga')
+ const confirmed={...pending,asignar_carga:true}
+ const payload=evaluarPendiente(confirmed,a).payload
+ assert.equal(payload.asignar_carga,true)
+ assert.equal(payload.operacion_id,id)
+ assert.ok(validateAction({action:'replay_offline',payload}))
+ assert.equal(validateAction({action:'replay_offline',payload:{...payload,filas:[fila]}}),null)
+ assert.equal(validateAction({action:'replay_offline',payload:{...payload,filas:[pending.payload,{...pending.payload,fecha_certificacion:'2026-12-06'}]}}),null)
+ assert.equal((await sincronizarOperacionSegura(confirmed,a,async(action,p)=>{assert.deepEqual(p,payload);return {resultado:{count:1},reutilizado:false}})).estado,'confirmado')
+})

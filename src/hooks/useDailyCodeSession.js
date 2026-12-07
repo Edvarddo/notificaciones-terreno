@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { requestDailyCode, validateAccessSession, verifyDailyCode, clearAccessSession } from '../services/auth'
+import { requestDailyCode, validateAccessSession, verifyDailyCode, clearAccessSession, revokeAccessSession } from '../services/auth'
 
 export default function useDailyCodeSession() {
   const [sessionUserId, setSessionUserId] = useState(() => {
@@ -62,11 +62,14 @@ export default function useDailyCodeSession() {
     setModalOpen(true)
   }
 
-  const logout = () => {
+  const logout = async () => {
+    const token=localStorage.getItem('daily_access_token')
     clearSession()
     setError('')
     setRequestMessage('')
     setRequestError('')
+    const result=await revokeAccessSession(token)
+    if(!result.ok)setError('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor.')
   }
 
   useEffect(() => {
