@@ -1,8 +1,10 @@
+import { consultarCargasPrivadas, consultarRegistrosPrivados } from './terrenoConsultasSeguras.js'
 import { backendSeguro, mutacionSegura } from './terrenoSeguro.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
 import { leerPaginas } from '../utils/paginacion.js'
 import { supabase } from '../lib/supabase'
 export async function obtenerCargaActiva(fechaCertificacion, userId) {
+  if (backendSeguro) return (await consultarCargasPrivadas(fechaCertificacion,fechaCertificacion)).find(c=>c.user_id===userId && c.estado==='activa')||null
   const { data, error } = await supabase
     .from('cargas_terreno')
     .select('*')
@@ -26,6 +28,7 @@ export async function obtenerCargaActiva(fechaCertificacion, userId) {
 }
 
 export async function obtenerUltimaCargaFinalizada(fechaCertificacion) {
+  if (backendSeguro) return (await consultarCargasPrivadas(fechaCertificacion,fechaCertificacion)).filter(c=>c.estado==='cerrada').sort((a,b)=>String(b.cerrada_en||'').localeCompare(String(a.cerrada_en||'')) || String(b.creada_en).localeCompare(String(a.creada_en)))[0]||null
   const { data, error } = await supabase
     .from('cargas_terreno')
     .select('id, creada_en, cerrada_en, estado, fecha_certificacion')
@@ -99,6 +102,7 @@ export async function obtenerOCrearCargaActiva(fechaCertificacion, userId) {
 }
 
 export async function obtenerRegistrosRango(inicio, fin, cargaId = null) {
+  if (backendSeguro) return consultarRegistrosPrivados(inicio,fin,cargaId)
   return leerPaginas(async (desde, hasta) => {
     let query = supabase.from('notificaciones_terreno').select('*', { count: 'exact' })
       .gte('fecha_certificacion', inicio).lte('fecha_certificacion', fin)
@@ -141,6 +145,7 @@ export async function eliminarRegistroPorId(id) {
 }
 
 export async function existeIdNotificacionEnFecha(idNotificacion, fechaCertificacion) {
+  if (backendSeguro) return (await mutacionSegura('existe_notificacion',{id_notificacion:String(idNotificacion),fecha:fechaCertificacion})).existe===true
   const { data, error } = await supabase
     .from('notificaciones_terreno')
     .select('id')
@@ -167,6 +172,7 @@ export async function obtenerEstadisticas(fechaCertificacion, cargaId = null) {
 }
 
 export async function obtenerTodasLasCargasDeUnDia(fechaCertificacion) {
+  if (backendSeguro) return (await consultarCargasPrivadas(fechaCertificacion,fechaCertificacion)).sort((a,b)=>String(a.creada_en).localeCompare(String(b.creada_en)) || String(a.id).localeCompare(String(b.id)))
   const { data, error } = await supabase
     .from('cargas_terreno')
     .select('id, creada_en, cerrada_en, estado, fecha_certificacion, user_id')
@@ -181,6 +187,7 @@ export async function obtenerTodasLasCargasDeUnDia(fechaCertificacion) {
 }
 
 export async function obtenerCargaPorId(cargaId) {
+  if (backendSeguro) return mutacionSegura('consultar_carga_id',{carga_id:cargaId})
   const { data, error } = await supabase
     .from('cargas_terreno')
     .select('id, estado, cerrada_en')
@@ -204,7 +211,7 @@ export async function obtenerResumenNotificaciones({ año, mes, dia = '' }) {
 
   // Trae todos los registros, incluso cuando el mes supera el límite de 1.000 filas de Supabase.
   // Las páginas se solicitan secuencialmente con un orden estable para evitar saltos.
-  const registros = await leerPaginas((desde, hasta) => supabase
+  const registros = backendSeguro ? (await consultarRegistrosPrivados(inicio,fin)).sort((a,b)=>Number(a.id)-Number(b.id)) : await leerPaginas((desde, hasta) => supabase
     .from('notificaciones_terreno')
     .select('id, id_notificacion, fecha_certificacion, codigo_lote, codigo, hora, observacion, es_no_urbana', { count: 'exact' })
     .gte('fecha_certificacion', inicio)

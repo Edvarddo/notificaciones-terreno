@@ -1,3 +1,4 @@
+import { backendSeguro } from '../services/terrenoSeguro.js'
 import React from 'react'
 import { useEffect, useState } from 'react'
 import DailyCodePage from './DailyCodePage'
@@ -31,6 +32,16 @@ export default function AuthGate({ children }) {
 
   useEffect(() => {
     const loadUsers = async () => {
+      if (backendSeguro) {
+        const url=import.meta.env.VITE_ACCESS_USERS_URL
+        if (!url) return
+        try {
+          const res=await fetch(url,{cache:'no-store'})
+          const body=await res.json()
+          if(res.ok && body.ok===true && Array.isArray(body.users))setUsers(body.users.map(u=>({id:u.id,initials:u.initials})))
+        } catch { /* Never fall back to the public users table. */ }
+        return
+      }
       const { data, error } = await supabase
         .from('users')
         .select('id, initials')

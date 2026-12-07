@@ -1347,7 +1347,10 @@ function useNotificaciones({
 
     setCargaFinalizada(false)
     setMensaje('Carga finalizada. La siguiente se creará cuando guardes el próximo registro.')
-    agregarMensajeVisual('Se envió el reporte por correo. Próxima carga lista cuando guardes.', 'sincronizado')
+    if(backendSeguro && envio?.reporteEstado!=='enviado') {
+      agregarMensajeVisual('Carga cerrada. El envío del reporte está pendiente de confirmación o revisión.', 'pendiente')
+      showToast('Carga cerrada; correo no confirmado','warning')
+    } else agregarMensajeVisual('Se envió el reporte por correo. Próxima carga lista cuando guardes.', 'sincronizado')
     showToast(
       'Carga finalizada correctamente',
       'success'

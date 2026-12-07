@@ -11,4 +11,4 @@ export async function mutacionSegura(action,payload) {
   return data.data
 }
 
-export const consultasSeguras = backendSeguro && import.meta.env?.VITE_TERRENO_SECURE_READS === 'true'
+export const consultasSeguras = backendSeguro

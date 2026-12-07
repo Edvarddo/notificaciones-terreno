@@ -19,7 +19,7 @@ create function public.terreno_carga_v2(p_actor uuid,p_action text,p_payload jso
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
  v_role text; v_carga public.cargas_terreno%rowtype; v_job public.terreno_reportes_v2%rowtype;
- v_fecha date; v_registros jsonb;
+ v_fecha date; v_registros jsonb; v_usuario jsonb;
 begin
  select role into v_role from public.users where id=p_actor and active=true for share;
  if not found or v_role not in ('user','admin') then raise exception 'No autorizado' using errcode='42501'; end if;
@@ -46,8 +46,9 @@ begin
    select coalesce(jsonb_agg(to_jsonb(n) order by n.id desc),'[]'::jsonb) into v_registros
      from public.notificaciones_terreno n where n.carga_id=v_carga.id;
    update public.cargas_terreno set estado='cerrada',cerrada_en=clock_timestamp() where id=v_carga.id returning * into v_carga;
+   select jsonb_build_object('id',id,'initials',initials,'email',email) into v_usuario from public.users where id=v_carga.user_id;
    insert into public.terreno_reportes_v2(carga_id,actor_id,snapshot)
-     values(v_carga.id,p_actor,jsonb_build_object('carga',to_jsonb(v_carga),'registros',v_registros)) returning * into v_job;
+     values(v_carga.id,p_actor,jsonb_build_object('carga',to_jsonb(v_carga),'registros',v_registros,'usuario',v_usuario)) returning * into v_job;
    return jsonb_build_object('carga_id',v_carga.id,'estado',v_job.estado,'reutilizado',false);
  end if;
  raise exception 'Operación inválida' using errcode='22023';

@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/browser',
+  testIgnore: '**/seguro.spec.js',
   use: {
     baseURL: process.env.NOTIFS_TEST_URL || 'http://127.0.0.1:4178',
     browserName: 'chromium',

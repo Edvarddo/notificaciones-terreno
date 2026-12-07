@@ -11,12 +11,12 @@ test('creación y cierre SQL: identidad, idempotencia, snapshot, outbox y permis
  const db=new PGlite()
  try{
   await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
-  create table public.users(id uuid primary key,active boolean not null,role text not null);
+  create table public.users(id uuid primary key,active boolean not null,role text not null,initials text,email text);
   create table public.cargas_terreno(id uuid primary key default gen_random_uuid(),user_id uuid references public.users,fecha_certificacion date not null,estado text not null,creada_en timestamptz default now(),cerrada_en timestamptz);
   create unique index carga_activa on public.cargas_terreno(fecha_certificacion,user_id) where estado='activa';
   create table public.notificaciones_terreno(id bigint primary key,carga_id uuid references public.cargas_terreno,codigo text);
   grant all on all tables in schema public to service_role;`)
-  await db.query("insert into public.users values($1,true,'user'),($2,true,'user'),($3,false,'user')",[a,b,disabled])
+  await db.query("insert into public.users(id,active,role) values($1,true,'user'),($2,true,'user'),($3,false,'user')",[a,b,disabled])
   await db.exec(await sql('cargas_seguras_v2.sql'))
   await db.exec(await sql('limites_acceso_v2.sql'))
   const rpc=async(actor,action,payload)=>(await db.query('select public.terreno_carga_v2($1::uuid,$2,$3::jsonb) as r',[actor,action,JSON.stringify(payload)])).rows[0].r

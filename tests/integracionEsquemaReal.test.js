@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'
 import { readFile } from 'node:fs/promises'
-import { createHandler } from '../supabase/functions/terreno-seguro-v2/handler.js'
+import { createHandler, rpcForAction } from '../supabase/functions/terreno-seguro-v2/handler.js'
 import { createReportProcessor } from '../supabase/functions/_shared/procesar-reporte-v2.js'
 import { createAccessGuard } from '../supabase/functions/_shared/limitar-acceso-v2.js'
 const A='10000000-0000-4000-8000-000000000001',B='10000000-0000-4000-8000-000000000002',ADMIN='10000000-0000-4000-8000-000000000003'
@@ -19,7 +19,7 @@ test('integración API, SQL y trigger real, corte de permisos y reversión sin d
     const r=await db.query('select public.'+name+'('+args+') as result',params)
     return r.rows[0].result
   }
-  const route=action=>['crear_carga','cerrar_carga'].includes(action)?'terreno_carga_v2':['consultar_registros','consultar_cargas'].includes(action)?'terreno_consulta_v2':action==='replay_offline'?'terreno_replay_v2':'terreno_mutacion_v2'
+  const route=rpcForAction
   const handler=createHandler({
    origins:[origin],
    verifySession:async bearer=>{
@@ -48,6 +48,10 @@ test('integración API, SQL y trigger real, corte de permisos y reversión sin d
   await call('token-b','insertar',{filas:[fila]},403)
   assert.equal((await call('token-a','insertar',{filas:[fila]})).count,1)
   const range={inicio:DAY,fin:DAY,offset:0,limit:500}
+  assert.equal((await call('token-a','consultar_carga_id',{carga_id:c.id})).id,c.id)
+  assert.equal(await call('token-b','consultar_carga_id',{carga_id:c.id}),null)
+  assert.deepEqual(await call('token-b','existe_notificacion',{id_notificacion:fila.id_notificacion,fecha:DAY}),{existe:true})
+  assert.deepEqual(await call('token-a','existe_notificacion',{id_notificacion:'inexistente',fecha:DAY}),{existe:false})
   const rows=await call('token-a','consultar_registros',range)
   assert.equal(rows.count,1);const id=Number(rows.data[0].id)
   assert.equal((await call('token-b','consultar_registros',range)).count,0)

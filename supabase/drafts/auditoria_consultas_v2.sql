@@ -20,6 +20,15 @@ declare v_role text; v_ini date; v_fin date; v_offset int; v_limit int; v_data j
 begin
  select role into v_role from public.users where id=p_actor and active=true for share;
  if not found or v_role not in ('user','admin') then raise exception 'No autorizado' using errcode='42501'; end if;
+ if p_action='consultar_carga_id' then
+   select to_jsonb(c) into v_data from public.cargas_terreno c
+    where c.id=(p_payload->>'carga_id')::uuid and (c.user_id=p_actor or v_role='admin');
+   return v_data;
+ elsif p_action='existe_notificacion' then
+   -- Preserve global uniqueness check; do not return any matching record or identity.
+   return jsonb_build_object('existe',exists(select 1 from public.notificaciones_terreno
+    where id_notificacion=p_payload->>'id_notificacion' and fecha_certificacion=(p_payload->>'fecha')::date));
+ end if;
  v_ini:=(p_payload->>'inicio')::date; v_fin:=(p_payload->>'fin')::date;
  v_offset:=coalesce((p_payload->>'offset')::int,0); v_limit:=coalesce((p_payload->>'limit')::int,500);
  if v_ini is null or v_fin is null or v_fin<v_ini or v_fin-v_ini>366 or v_offset<0 or v_limit not between 1 and 500 then
@@ -28,9 +37,9 @@ begin
  if p_action='consultar_registros' then
    v_carga:=(p_payload->>'carga_id')::uuid;
    with visible as materialized (
-     select n.* from public.notificaciones_terreno n join public.cargas_terreno c on c.id=n.carga_id
+     select n.* from public.notificaciones_terreno n left join public.cargas_terreno c on c.id=n.carga_id
      where n.fecha_certificacion between v_ini and v_fin
-       and (v_carga is null or c.id=v_carga) and (c.user_id=p_actor or v_role='admin')
+       and (v_carga is null or n.carga_id=v_carga) and (c.user_id=p_actor or v_role='admin')
    ), page as (select * from visible order by id desc offset v_offset limit v_limit)
    select (select count(*) from visible),coalesce((select jsonb_agg(to_jsonb(page) order by id desc) from page),'[]'::jsonb) into v_count,v_data;
  elsif p_action='consultar_cargas' then

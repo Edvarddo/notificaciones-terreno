@@ -13,6 +13,12 @@ export function validateAction(body) {
   if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
   const p=body.payload
   switch(body.action){
+    case 'consultar_carga_id':
+      if (!only(p,new Set(['carga_id'])) || !uuid.test(String(p.carga_id||''))) return null
+      return {action:body.action,payload:p}
+    case 'existe_notificacion':
+      if (!only(p,new Set(['fecha','id_notificacion'])) || !fechaOk(p.fecha) || !hasText(p.id_notificacion,128)) return null
+      return {action:body.action,payload:p}
     case 'consultar_registros':
     case 'consultar_cargas':
       if (!only(p,new Set(['inicio','fin','offset','limit',...(body.action==='consultar_registros'?['carga_id']:[])])) || !fechaOk(p.inicio) || !fechaOk(p.fin) || p.fin<p.inicio || Date.parse(p.fin)-Date.parse(p.inicio)>366*86400000 || !Number.isInteger(p.offset) || p.offset<0 || p.offset>1000000 || !Number.isInteger(p.limit) || p.limit<1 || p.limit>500 || (p.carga_id!=null && !uuid.test(String(p.carga_id)))) return null
@@ -39,6 +45,8 @@ export function validateAction(body) {
     default: return null
   }
 }
+
+export const rpcForAction = action => ['crear_carga','cerrar_carga'].includes(action) ? 'terreno_carga_v2' : ['consultar_registros','consultar_cargas','consultar_carga_id','existe_notificacion'].includes(action) ? 'terreno_consulta_v2' : action==='replay_offline' ? 'terreno_replay_v2' : 'terreno_mutacion_v2'
 
 export function createHandler({verifySession,execute,origins=[]}) {
   return async request=>{
