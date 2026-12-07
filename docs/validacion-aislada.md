@@ -1,0 +1,21 @@
+# Puertas de validación antes de producción
+
+## Respaldo
+1. Confirmar en Supabase la disponibilidad y fecha de un respaldo completo o PITR.
+2. Si se usa respaldo lógico, emplear pg_dump compatible con PostgreSQL del proyecto, una conexión autorizada y credenciales suministradas solo localmente. Guardar el archivo privado fuera del repo, con permisos exclusivos y checksum. Nunca incluir claves, códigos, emails, registros ni dump en GitHub.
+3. Restaurar exclusivamente en una instancia nueva y aislada, nunca en producción. Verificar conteos, restricciones, secuencias, RLS, funciones, triggers y auditoría. Un snapshot de metadatos no es respaldo de datos.
+4. Si no se dispone de conexión y herramienta de backup, detener el corte. Conservar las siete Edge Functions y configuración de secretos de manera separada; pg_dump no incluye el entorno de Edge.
+
+## Staging
+- Instancia independiente con datos ficticios, claves propias, URL distinta de producción, cuenta/destinatarios de correo de pruebas.
+- Aplicar borradores de SQL de manera controlada en staging, con orden de dependencias documentado. No ejecutar corte_permisos_v2.sql en producción.
+- Desplegar selector, solicitud y verificación v2 y API segura; validar gateway y sesiones custom, administrar usuarios y CORS. Verificar que ninguna URL de la compilación de pruebas apunte a producción, incluidas las de validación y administración.
+- Pruebas completas de código, registro CINJ/Tribunal, lote, QR, GPS, cierres, correos, exportaciones, recuperación offline, expiración de sesión y cuentas diferentes. Probar pérdida de respuesta después de confirmar una escritura, pérdida de confirmación de correo y reporte reservado interrumpido. Usar solo destinatarios de prueba.
+- Acordar si monitor y resumen deben ser públicos (solo agregados sin identificadores/ubicaciones) o privados (detalle según rol). Aprobar qué usuarios pueden consultar cargas de terceros. Verificar histórico sin carga y pendientes antiguos.
+- Repetir benchmark con volumen realista y concurrencia; validar índices antes de aplicar.
+
+## Corte coordinado
+- Requerir aprobación explícita y respaldo restaurado/verificado. Identificar cada cliente y endpoint legado y ventana de mantenimiento.
+- Migrar clientes y funciones, comprobar operación con las rutas v2, desactivar acceso legado que podría evitar controles, retirar permisos públicos mediante migración revisada. Validar que no quedan accesos directos sin autorización. Ejecutar asesores de seguridad y rendimiento.
+- Si falla una comprobación crítica, detener corte y usar reversión coordinada de frontend/funciones/permisos. Restituir permisos anteriores también restituye el riesgo; minimizar el tiempo con permisos abiertos. No revertir datos ni sobrescribir producción como prueba.
+- No activar VITE_TERRENO_SECURE_API en un despliegue conectado a datos reales hasta completar y aprobar todas las puertas.

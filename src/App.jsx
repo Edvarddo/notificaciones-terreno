@@ -1,3 +1,5 @@
+import {backendSeguro} from './services/terrenoSeguro.js'
+import ReportesPendientes from './components/ReportesPendientes.jsx'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 import PermisoUbicacionGate from './components/PermisoUbicacionGate'
@@ -1132,6 +1134,7 @@ function App({ sessionUserId,
 
         ) : null}
 
+        {backendSeguro && <ReportesPendientes key={sessionUserId} fecha={fechaCertificacion} sessionUserId={sessionUserId}/>}
         <QrScannerModal
 
           abierto={scannerIndividualAbierto}

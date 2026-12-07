@@ -71,6 +71,8 @@ test('integración API, SQL y trigger real, corte de permisos y reversión sin d
   await call('token-b','cerrar_carga',{fecha:DAY,carga_id:c.id},403)
   assert.equal((await call('token-a','cerrar_carga',{fecha:DAY,carga_id:c.id})).estado,'pendiente')
   assert.equal((await call('token-a','cerrar_carga',{fecha:DAY,carga_id:c.id})).reutilizado,true)
+  assert.equal((await call('token-a','listar_reportes',{fecha:DAY}))[0].estado,'pendiente')
+  await call('token-b','recuperar_reporte',{carga_id:c.id},403)
   let mails=0
   const worker=createReportProcessor({
     reserve:id=>query('terreno_reservar_reporte_v2','$1::uuid',[id]),

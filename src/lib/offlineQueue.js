@@ -1,70 +1,44 @@
-// Minimal IndexedDB wrapper for pending operations
-const DB_NAME = 'notificaciones-offline'
-const STORE = 'pendientes'
-
-function abrirDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
-    req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains(STORE)) {
-        db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true })
-      }
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
+// Resolve writes only after IndexedDB commits the transaction.
+const DB_NAME='notificaciones-offline', STORE='pendientes'
+function abrirDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(DB_NAME,1)
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})}
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+  req.onblocked=()=>reject(Error('IndexedDB bloqueado'))
+ })
 }
-
-export async function agregarOperacionPendiente(op) {
-  const db = await abrirDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const now = Date.now()
-    const item = { ...op, attempts: 0, createdAt: now, lastTriedAt: null, lastError: null }
-    const r = store.add(item)
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
+async function transaccion(mode,run){
+ const db=await abrirDB()
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,mode)
+  let result
+  tx.oncomplete=()=>resolve(result)
+  tx.onabort=()=>reject(tx.error||Error('Operación local cancelada'))
+  tx.onerror=()=>reject(tx.error||Error('Error de almacenamiento local'))
+  try{run(tx.objectStore(STORE),v=>{result=v})}catch(e){tx.abort();reject(e)}
+ })}finally{db.close()}
 }
-
-export async function obtenerOperacionesPendientes() {
-  const db = await abrirDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly')
-    const store = tx.objectStore(STORE)
-    const req = store.getAll()
-    req.onsuccess = () => resolve(req.result || [])
-    req.onerror = () => reject(req.error)
-  })
+export function agregarOperacionPendiente(op){
+ return transaccion('readwrite',(store,set)=>{
+  const r=store.add({...op,attempts:0,createdAt:Date.now(),lastTriedAt:null,lastError:null})
+  r.onsuccess=()=>set(r.result)
+ })
 }
-
-export async function eliminarOperacionPendiente(id) {
-  const db = await abrirDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const req = store.delete(id)
-    req.onsuccess = () => resolve()
-    req.onerror = () => reject(req.error)
-  })
+export function obtenerOperacionesPendientes(){
+ return transaccion('readonly',(store,set)=>{const r=store.getAll();r.onsuccess=()=>set(r.result||[])})
 }
-
-export async function actualizarOperacionPendiente(id, updates) {
-  const db = await abrirDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const getReq = store.get(id)
-    getReq.onsuccess = () => {
-      const existing = getReq.result
-      if (!existing) return resolve(null)
-      const updated = { ...existing, ...updates }
-      const putReq = store.put(updated)
-      putReq.onsuccess = () => resolve(updated)
-      putReq.onerror = () => reject(putReq.error)
-    }
-    getReq.onerror = () => reject(getReq.error)
-  })
+export function eliminarOperacionPendiente(id){
+ return transaccion('readwrite',store=>{store.delete(id)})
+}
+export function actualizarOperacionPendiente(id,updates){
+ return transaccion('readwrite',(store,set)=>{
+  const r=store.get(id)
+  r.onsuccess=()=>{
+   if(!r.result){set(null);return}
+   const updated={...r.result,...updates}
+   const put=store.put(updated);put.onsuccess=()=>set(updated)
+  }
+ })
 }

@@ -41,7 +41,16 @@ test('creación y cierre SQL: identidad, idempotencia, snapshot, outbox y permis
   assert.equal(close.estado,'pendiente');assert.equal(close.reutilizado,false)
   assert.equal((await rpc(a,'cerrar_carga',{fecha:day,carga_id:c.id})).reutilizado,true)
   const reserve=async()=>(await db.query('select public.terreno_reservar_reporte_v2($1) as r',[c.id])).rows[0].r
+  assert.equal((await rpc(a,'listar_reportes',{fecha:day}))[0].estado,'pendiente')
+  assert.deepEqual(await rpc(b,'listar_reportes',{fecha:day}),[])
+  await assert.rejects(rpc(b,'recuperar_reporte',{carga_id:c.id}),e=>e.code==='42501')
+  assert.equal((await rpc(a,'recuperar_reporte',{carga_id:c.id})).estado,'pendiente')
   const job=await reserve();assert.equal(job.snapshot.registros.length,1);assert.equal(await reserve(),null)
+  assert.equal((await rpc(a,'recuperar_reporte',{carga_id:c.id})).estado,'enviando')
+  await db.query("update public.terreno_reportes_v2 set iniciado_en=now()-interval '11 minutes' where carga_id=$1",[c.id])
+  assert.equal((await rpc(a,'recuperar_reporte',{carga_id:c.id})).estado,'revision')
+  assert.equal((await rpc(a,'listar_reportes',{fecha:day}))[0].estado,'revision')
+  assert.equal(await reserve(),null)
   const result=async(id,state,provider)=>(await db.query('select public.terreno_resultado_reporte_v2($1,$2,$3,$4) as r',[c.id,id,state,provider])).rows[0].r
   assert.equal(await result(a,'enviado','fake'),false)
   assert.equal(await result(job.intento_id,'enviado','fake-provider'),true)

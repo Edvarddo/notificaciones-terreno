@@ -13,6 +13,7 @@ export function validateAction(body) {
   if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
   const p=body.payload
   switch(body.action){
+    case 'recuperar_reporte':
     case 'consultar_carga_id':
       if (!only(p,new Set(['carga_id'])) || !uuid.test(String(p.carga_id||''))) return null
       return {action:body.action,payload:p}
@@ -26,6 +27,7 @@ export function validateAction(body) {
     case 'replay_offline':
       if (!only(p,new Set(['propietario','operacion_id','filas'])) || !uuid.test(String(p.propietario||'')) || !uuid.test(String(p.operacion_id||'')) || !validateAction({action:'insertar',payload:{filas:p.filas}})) return null
       return {action:body.action,payload:p}
+    case 'listar_reportes':
     case 'crear_carga':
       if (!only(p,new Set(['fecha'])) || !fechaOk(p.fecha)) return null
       return {action:body.action,payload:p}
@@ -46,7 +48,7 @@ export function validateAction(body) {
   }
 }
 
-export const rpcForAction = action => ['crear_carga','cerrar_carga'].includes(action) ? 'terreno_carga_v2' : ['consultar_registros','consultar_cargas','consultar_carga_id','existe_notificacion'].includes(action) ? 'terreno_consulta_v2' : action==='replay_offline' ? 'terreno_replay_v2' : 'terreno_mutacion_v2'
+export const rpcForAction = action => ['crear_carga','cerrar_carga','listar_reportes','recuperar_reporte'].includes(action) ? 'terreno_carga_v2' : ['consultar_registros','consultar_cargas','consultar_carga_id','existe_notificacion'].includes(action) ? 'terreno_consulta_v2' : action==='replay_offline' ? 'terreno_replay_v2' : 'terreno_mutacion_v2'
 
 export function createHandler({verifySession,execute,origins=[]}) {
   return async request=>{

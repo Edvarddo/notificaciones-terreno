@@ -23,7 +23,24 @@ declare
 begin
  select role into v_role from public.users where id=p_actor and active=true for share;
  if not found or v_role not in ('user','admin') then raise exception 'No autorizado' using errcode='42501'; end if;
- if p_action='crear_carga' then
+ if p_action='listar_reportes' then
+   v_fecha:=(p_payload->>'fecha')::date;
+   if v_fecha is null then raise exception 'Fecha requerida' using errcode='22023'; end if;
+   return (select coalesce(jsonb_agg(jsonb_build_object(
+     'carga_id',r.carga_id,'fecha',c.fecha_certificacion,'cerrada_en',c.cerrada_en,
+     'estado',case when r.estado='enviando' and r.iniciado_en<clock_timestamp()-interval '10 minutes' then 'revision' else r.estado end,
+     'proveedor_confirmado',r.proveedor_id is not null
+   ) order by c.cerrada_en desc),'[]'::jsonb)
+   from public.terreno_reportes_v2 r join public.cargas_terreno c on c.id=r.carga_id
+   where c.fecha_certificacion=v_fecha and (c.user_id=p_actor or v_role='admin'));
+ elsif p_action='recuperar_reporte' then
+   select * into v_carga from public.cargas_terreno where id=(p_payload->>'carga_id')::uuid for share;
+   if not found or (v_carga.user_id is distinct from p_actor and v_role<>'admin') then raise exception 'No autorizado' using errcode='42501'; end if;
+   select * into v_job from public.terreno_reportes_v2 where carga_id=v_carga.id;
+   if not found then raise exception 'Reporte no encontrado' using errcode='P0002'; end if;
+   -- Only a never-reserved report can be recovered. Ambiguous sends require provider reconciliation.
+   return jsonb_build_object('carga_id',v_job.carga_id,'estado',case when v_job.estado='enviando' and v_job.iniciado_en<clock_timestamp()-interval '10 minutes' then 'revision' else v_job.estado end);
+ elsif p_action='crear_carga' then
    v_fecha := (p_payload->>'fecha')::date;
    if v_fecha is null then raise exception 'Fecha requerida' using errcode='22023'; end if;
    insert into public.cargas_terreno(fecha_certificacion,user_id,estado)

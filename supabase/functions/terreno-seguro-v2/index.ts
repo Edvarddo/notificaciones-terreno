@@ -36,9 +36,10 @@ Deno.serve(createHandler({
     return await res.json()
   },
   execute: async (actor: string, action: string, payload: any) => {
-    if(action==='cerrar_carga' && (!apiKey||!from||!to.length))return {error:{code:'XX000'}}
+    const enviar=['cerrar_carga','recuperar_reporte'].includes(action)
+    if(enviar && (!apiKey||!from||!to.length))return {error:{code:'XX000'}}
     const result=await db.rpc(rpcForAction(action), {p_actor:actor,p_action:action,p_payload:payload})
-    if(result.error||action!=='cerrar_carga'||result.data?.estado!=='pendiente')return result
+    if(result.error||!enviar||result.data?.estado!=='pendiente')return result
     const report=await processReport(result.data.carga_id)
     return {...result,data:{...result.data,estado:report.status==='sent'?'enviado':report.status==='revision'||report.status==='reconcile'?'revision':'pendiente'}}
   },

@@ -27,3 +27,20 @@ test('contratos API de consulta y replay validan alcance',()=>{
  assert.ok(validateAction({action:'replay_offline',payload:evaluarPendiente(op,a).payload}))
  assert.equal(validateAction({action:'replay_offline',payload:{...evaluarPendiente(op,a).payload,operacion_id:'x'}}),null)
 })
+
+
+test('envío online persiste antes de enviar y reutiliza UUID tras perder respuesta',async()=>{
+ const {registrarConRecibo}=await import('../src/utils/offlineSeguro.js')
+ let saved, sent=0, removed=0
+ const deps={crearId:()=>id,persist:async op=>{saved=structuredClone(op);return 1},remove:async()=>{removed++},update:async()=>{},send:async(action,p)=>{assert.equal(saved.operacion_id,p.operacion_id);sent++;throw Error('respuesta perdida')}}
+ assert.equal((await registrarConRecibo({tipo:'guardarRegistro',payload:fila},a,deps)).estado,'pendiente')
+ assert.equal(sent,1);assert.equal(removed,0)
+ const result=await sincronizarOperacionSegura(saved,a,async(action,p)=>{assert.equal(p.operacion_id,id);return {resultado:{count:1},reutilizado:true}})
+ assert.equal(result.estado,'confirmado')
+})
+test('si IndexedDB no confirma almacenamiento no se envía nada',async()=>{
+ const {registrarConRecibo}=await import('../src/utils/offlineSeguro.js')
+ let sent=0
+ await assert.rejects(registrarConRecibo({tipo:'guardarRegistro',payload:fila},a,{crearId:()=>id,persist:async()=>{throw Error('disk')},send:async()=>{sent++}}))
+ assert.equal(sent,0)
+})

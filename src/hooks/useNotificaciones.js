@@ -1,5 +1,5 @@
 import { backendSeguro, mutacionSegura } from '../services/terrenoSeguro.js'
-import { prepararOperacionOffline, sincronizarOperacionSegura } from '../utils/offlineSeguro.js'
+import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo } from '../utils/offlineSeguro.js'
 import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
@@ -141,6 +141,11 @@ function useNotificaciones({
   }
 
   const guardarPendiente = op => agregarOperacionPendiente(backendSeguro ? prepararOperacionOffline(op,sessionUserId) : op)
+  const registrarSeguro = op => registrarConRecibo(op,sessionUserId,{
+    persist:agregarOperacionPendiente,remove:eliminarOperacionPendiente,
+    update:actualizarOperacionPendiente,send:mutacionSegura,
+  })
+
 
   const refrescarPendientesSync = async () => {
     const todos = await obtenerOperacionesPendientes().catch(() => [])
@@ -718,7 +723,7 @@ function useNotificaciones({
       .replace(':', '')
 
     try {
-      await insertarRegistro({
+      const fila = {
         id_notificacion: idLimpio || null,
         fecha_certificacion: fechaCertificacion,
         hora,
@@ -733,7 +738,17 @@ function useNotificaciones({
         carga_id: cargaId,
         rit: ritLimpio || null,
         año: año || null,
-      })
+      }
+      if(backendSeguro){
+        const r=await registrarSeguro({tipo:'guardarRegistro',payload:fila})
+        if(r.estado!=='confirmado'){
+          setMensaje('Registro conservado; sincronización pendiente de confirmación')
+          agregarMensajeVisual('Registro pendiente. Se conservará hasta confirmar o revisar el resultado.','pendiente')
+          await refrescarPendientesSync().catch(()=>{})
+          enfocarId?.()
+          return {ok:true,offline:true}
+        }
+      } else await insertarRegistro(fila)
       showToast('Notificación guardada', 'success')
       setMensaje('Guardado')
 
@@ -746,7 +761,7 @@ function useNotificaciones({
       enfocarId?.()
       return { ok: true }
     } catch (error) {
-      if (esErrorDeRed(error)) {
+      if (!backendSeguro && esErrorDeRed(error)) {
         try {
           await guardarPendiente({
             tipo: 'guardarRegistro',
@@ -1059,7 +1074,16 @@ function useNotificaciones({
     setGuardandoLote(true)
 
     try {
-      await insertarLote(filasOnline)
+      if(backendSeguro){
+        const r=await registrarSeguro({tipo:'guardarLote',payload:{filas:filasOnline}})
+        if(r.estado!=='confirmado'){
+          setMensaje('Lote conservado; sincronización pendiente de confirmación')
+          agregarMensajeVisual('Lote pendiente. Se conservará hasta confirmar o revisar el resultado.','pendiente')
+          await refrescarPendientesSync().catch(()=>{})
+          await onSuccess?.()
+          return {ok:true,offline:true}
+        }
+      } else await insertarLote(filasOnline)
       showToast(`${cantidadFilas} registros guardados`, 'success')
       setMensaje(`Lote guardado: ${cantidadFilas} registro(s)`)
       await onSuccess?.()
@@ -1072,7 +1096,7 @@ function useNotificaciones({
 
       return { ok: true }
     } catch (error) {
-      if (esErrorDeRed(error)) {
+      if (!backendSeguro && esErrorDeRed(error)) {
         try {
           await guardarPendiente({
             tipo: 'guardarLote',

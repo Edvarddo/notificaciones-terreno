@@ -20,3 +20,22 @@ export async function sincronizarOperacionSegura(op,actor,send){
   if(!r || r.resultado?.count!==evaluacion.payload.filas.length || typeof r.reutilizado!=='boolean')throw Error('Confirmación de sincronización incompleta')
   return {estado:'confirmado',reutilizado:r.reutilizado}
 }
+
+
+// Persist the same request before any network send. A lost response never creates a second UUID.
+export async function registrarConRecibo(op,actor,{persist,remove,update,send,crearId}){
+ const pendiente=prepararOperacionOffline(op,actor,crearId)
+ const localId=await persist(pendiente)
+ let confirmado
+ try{confirmado=await sincronizarOperacionSegura(pendiente,actor,send)}
+ catch(error){
+  await update(localId,{lastError:String(error?.message||'Respuesta no confirmada'),lastTriedAt:Date.now()}).catch(()=>{})
+  return {estado:'pendiente',error:String(error?.message||'Respuesta no confirmada')}
+ }
+ if(confirmado.estado!=='confirmado')return {estado:'pendiente',error:confirmado.estado}
+ try{await remove(localId)}catch{
+  // The server has committed. Keep local receipt for safe reconciliation.
+  return {estado:'confirmado',limpiezaPendiente:true}
+ }
+ return confirmado
+}
