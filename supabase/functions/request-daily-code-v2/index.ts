@@ -1,3 +1,4 @@
+import { hashCodigoV2, codigoAleatorioV2, leerSolicitudOTP } from '../_shared/otp-v2.js'
 import { createAccessGuard } from '../_shared/limitar-acceso-v2.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.104.0'
 
@@ -42,37 +43,6 @@ function buildCorsHeaders(req: Request) {
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   }
-}
-
-function maskEmail(email: string) {
-  const [name, domain] = email.split('@')
-
-  if (!name || !domain) {
-    return 'correo no disponible'
-  }
-
-  const visibleChars = Math.min(3, name.length)
-
-  const visiblePart = name.slice(0, visibleChars)
-  const hiddenPart = '*'.repeat(Math.max(1, name.length - visibleChars))
-
-  return `${visiblePart}${hiddenPart}@${domain}`
-}
-
-async function sha256(text: string) {
-  const data = new TextEncoder().encode(text)
-  const hash = await crypto.subtle.digest('SHA-256', data)
-
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
-
-function getRandomCode() {
-  const bytes = new Uint32Array(1)
-  crypto.getRandomValues(bytes)
-
-  return String(bytes[0] % 1000000).padStart(6, '0')
 }
 
 function getChileDayBounds() {
@@ -343,7 +313,11 @@ Deno.serve(async (req: Request) => {
       )
 
     }
-    const { userId } = await req.json()
+    const parsed=await leerSolicitudOTP(req)
+    if(parsed.status!==200)return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:parsed.status,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    const body=parsed.body
+    if(Object.keys(body).some(k=>k!=='userId')||typeof body.userId!=='string')return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    const userId=body.userId.toLowerCase()
     const limited=await limitResponse(String(userId || ''),'solicitar',corsHeaders)
     if(limited) return limited
 
@@ -370,7 +344,6 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const emailMasked = maskEmail(user.email)
     const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString()
 
     const { data: recentRequest, error: recentRequestError } = await supabase
@@ -401,8 +374,8 @@ Deno.serve(async (req: Request) => {
       )
     }
     const { today, expiresAt } = getChileDayBounds()
-    const code = getRandomCode()
-    const codeHash = await sha256(`${today}:${code}:${SIGNING_SECRET}`)
+    const code = codigoAleatorioV2()
+    const codeHash = await hashCodigoV2(SIGNING_SECRET,userId,today,code)
 
     const { error: insertError } = await supabase
       .from('daily_access_codes')
@@ -453,8 +426,7 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         ok: true,
-        email_masked: emailMasked,
-        message: `Código enviado a ${emailMasked}`,
+        message: 'Código enviado al correo configurado.',
       }),
       {
         status: 200,

@@ -1,3 +1,4 @@
+import { hashCodigoV2, codigoAleatorioV2, leerSolicitudOTP } from '../_shared/otp-v2.js'
 import { crearTokenV2, hashTokenV2 } from '../_shared/sesion-v2.js'
 import { createAccessGuard } from '../_shared/limitar-acceso-v2.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.104.0'
@@ -43,14 +44,6 @@ function buildCorsHeaders(req: Request) {
   }
 }
 
-async function sha256(text: string) {
-  const data = new TextEncoder().encode(text)
-  const hash = await crypto.subtle.digest('SHA-256', data)
-
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
 
 Deno.serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req)
@@ -82,10 +75,14 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const { code, user_id } = await req.json()
+    const parsed=await leerSolicitudOTP(req)
+    if(parsed.status!==200)return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:parsed.status,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    const body=parsed.body
+    if(Object.keys(body).some(k=>!['code','user_id'].includes(k))||typeof body.code!=='string'||typeof body.user_id!=='string')return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    const {code,user_id}=body
 
     const cleanCode = String(code ?? '').trim()
-    const userId = String(user_id ?? '').trim()
+    const userId = String(user_id ?? '').trim().toLowerCase()
 
     if (!userId) {
       return new Response(
@@ -129,22 +126,22 @@ Deno.serve(async (req: Request) => {
       day: '2-digit',
     }).format(new Date())
 
-    const candidateHash = await sha256(
-      `${today}:${cleanCode}:${SIGNING_SECRET}`,
-    )
+    const candidateHash = await hashCodigoV2(SIGNING_SECRET,userId,today,cleanCode)
 
     const { data, error } = await supabase
       .from('daily_access_codes')
       .select('code_hash, expires_at, user_id')
       .eq('code_date', today)
       .eq('user_id', userId)
+      .eq('code_hash',candidateHash)
       .order('expires_at', { ascending: false })
 
-    if (error || !data?.length) {
+    if(error)return new Response(JSON.stringify({ok:false,error:'Servicio de acceso no disponible'}),{status:503,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    if (!data?.length) {
       return new Response(
         JSON.stringify({
           ok: false,
-          error: 'Codigo no disponible para este usuario',
+          error: 'Código incorrecto o expirado',
         }),
         {
           status: 401,
@@ -168,7 +165,7 @@ Deno.serve(async (req: Request) => {
       return new Response(
         JSON.stringify({
           ok: false,
-          error: 'Codigo incorrecto o expirado para este usuario',
+          error: 'Código incorrecto o expirado',
         }),
         {
           status: 401,

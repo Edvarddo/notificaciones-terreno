@@ -1,3 +1,4 @@
+import {hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP} from '../supabase/functions/_shared/otp-v2.js'
 import {crearTokenV2,hashTokenV2} from '../supabase/functions/_shared/sesion-v2.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,7 +12,7 @@ async function load(slug,db,send){
  const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
  const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
  let handler
- runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,crearTokenV2,hashTokenV2,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
  assert.equal(typeof handler,'function')
  return handler
 }
@@ -52,4 +53,29 @@ test('solicitud y verificación reales de los handlers v2, con DB y correo simul
  assert.equal((await verify(req({user_id:A,code:wrong}))).status,401)
  const response=await verify(req({user_id:A,code}));assert.equal(response.status,200,await response.clone().text())
  const result=await response.json();assert.equal(result.user_id,A);assert.equal(result.ok,true);assert.match(result.access_token,/^v2[.][a-f0-9]{64}$/)
+})
+
+test('HMAC OTP vincula código a usuario y fecha y elimina sesgo de módulo',async()=>{
+ const secret='qa-secret',code='123456',day='2026-12-07'
+ const h=await hashCodigoV2(secret,A,day,code)
+ assert.match(h,/^[a-f0-9]{64}$/)
+ assert.equal(h,await hashCodigoV2(secret,A,day,code))
+ assert.notEqual(h,await hashCodigoV2(secret,'10000000-0000-4000-8000-000000000002',day,code))
+ assert.notEqual(h,await hashCodigoV2(secret,A,'2026-12-08',code))
+ let n=0
+ assert.equal(codigoAleatorioV2(bytes=>{bytes[0]=n++===0?4294967295:42}),'000042')
+ assert.equal(n,2)
+})
+test('OTP rechaza cuerpo excesivo, tipos y JSON incorrecto antes de consultas',async()=>{
+ let calls=0
+ const db={rpc:async()=>{calls++;throw Error('unexpected')},from(){calls++;throw Error('unexpected')}}
+ const send=async()=>{calls++;throw Error('unexpected')}
+ for(const slug of ['request-daily-code-v2','verify-daily-code-v2']){
+  const h=await load(slug,db,send)
+  assert.equal((await h(req({userId:A,extra:'a'.repeat(2000)}))).status,413)
+  assert.equal((await h(new Request(origin+'/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{'}))).status,400)
+  assert.equal((await h(new Request(origin+'/api',{method:'POST',headers:{Origin:origin,'Content-Type':'text/plain'},body:'{}'}))).status,415)
+  assert.equal((await h(req({userId:42,code:42}))).status,400)
+ }
+ assert.equal(calls,0)
 })

@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
   run('pg_ctl','-D',data,'-l',t/'pg.log','-o',"-c listen_addresses='' -k "+str(sock)+" -p 55438 -c max_connections=20 -c shared_buffers=32MB",'start','-w')
   started=True
   file('tests/fixtures/esquema-publico.sql')
-  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','corte_permisos_v2']:file('supabase/drafts/'+name+'.sql')
+  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2','corte_permisos_v2']:file('supabase/drafts/'+name+'.sql')
   sql("insert into public.users(id,initials,email,role) values ('10000000-0000-4000-8000-000000000001','QA','qa@example.invalid','user'),('10000000-0000-4000-8000-000000000002','ADM','admin@example.invalid','admin')")
   sql('create role authenticator noinherit login; grant anon,authenticated,service_role to authenticator; grant usage on schema public to anon,authenticated,service_role;')
   with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
@@ -51,7 +51,12 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
    result=subprocess.run([deno,'run','--cached-only','--allow-net=127.0.0.1','--allow-env','--allow-read='+str(ROOT)+','+str(pathlib.Path.home()/'Library/Caches/deno'),str(ROOT/'scripts/validar-edge-local.ts'),str(port)],env={**env,'QA_SERVICE_JWT':jwt},capture_output=True,text=True,timeout=90,cwd=ROOT)
    if result.returncode:raise RuntimeError('Deno QA: '+result.stderr[:5000])
    print(result.stdout.strip())
-   assert sql('select count(*) from public.notificaciones_terreno')=='2'
+   assert sql('select count(*) from public.notificaciones_terreno')=='3'
+   assert sql("select count(*) from public.terreno_auditoria_v2 where accion='insertar'")=='4'
+   assert sql("select count(*) from public.terreno_auditoria_v2 where accion='actualizar'")=='1'
+   assert sql("select count(*) from public.terreno_auditoria_v2 where accion='eliminar'")=='1'
+   assert sql('select count(*) from public.auditoria_acciones')=='1'
+   assert sql("select jsonb_array_length(snapshot->'registros') from public.terreno_reportes_v2")=='3'
    assert sql("select count(*) from public.terreno_reportes_v2 where estado='enviado'")=='1'
    assert sql('select count(*) from public.terreno_admin_auditoria_v2')=='1'
    assert sql("select count(*) from public.terreno_sesiones_v2 where revocada_en is not null")=='1'

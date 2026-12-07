@@ -90,8 +90,27 @@ try{
  const rec={propietario:A,operacion_id:crypto.randomUUID(),asignar_carga:true,filas:[{...fila,id_notificacion:'87654322',carga_id:null}]}
  const recovered=await rpc('replay_offline',rec)
  check(recovered.resultado.carga_id===load.id,'recuperación sin carga incorrecta')
+ // Atomic batch: the second row is a duplicate; the first and audit must roll back.
+ const lote={propietario:A,operacion_id:crypto.randomUUID(),filas:[{...fila,id_notificacion:'87654323'},{...fila,id_notificacion:'87654321'}]}
+ await rpc('replay_offline',lote,ta,409)
+ const afterFailure=await rpc('consultar_registros',{inicio:date,fin:date,offset:0,limit:500})
+ check(afterFailure.count===2,'lote fallido insertó registros parciales')
+ const batch={...lote,operacion_id:crypto.randomUUID(),filas:[{...fila,id_notificacion:'87654323'},{...fila,id_notificacion:'87654324'}]}
+ check((await rpc('replay_offline',batch)).resultado.count===2,'lote incompleto')
+ check((await rpc('replay_offline',batch)).reutilizado===true,'lote duplicado')
+ const allRows=await rpc('consultar_registros',{inicio:date,fin:date,offset:0,limit:500})
+ check(allRows.count===4,'conteo de lote incorrecto')
+ const id=Number(allRows.data.find((r:any)=>r.id_notificacion==='87654323').id)
+ const cambios={codigo:'D2',hora:'0920',observacion:'.',comentarios:'QA edición',es_no_urbana:true,codigo_lote:'QA'}
+ await rpc('actualizar',{id,cambios},ta)
+ const updated=await rpc('consultar_registros',{inicio:date,fin:date,offset:0,limit:500})
+ check(updated.data.find((r:any)=>Number(r.id)===id).codigo==='D2','edición no aplicada')
+ await rpc('eliminar',{id,motivo:'Prueba QA'},ta)
+ const afterDelete=await rpc('consultar_registros',{inicio:date,fin:date,offset:0,limit:500})
+ check(afterDelete.count===3,'eliminación no aplicada')
  const report=await rpc('cerrar_carga',{fecha:date,carga_id:load.id})
  check(report.estado==='enviado','reporte no aceptado')
+ await rpc('replay_offline',{...op,operacion_id:crypto.randomUUID(),filas:[{...fila,id_notificacion:'87654325'}]},ta,403)
  check(mails.length===3&&mails.at(-1).attachments?.[0]?.filename.endsWith('.xlsx'),'adjunto XLSX faltante')
  const reportAgain=await rpc('cerrar_carga',{fecha:date,carga_id:load.id})
  check(reportAgain.estado==='enviado'&&mails.length===3,'correo duplicado')
@@ -102,7 +121,7 @@ try{
  await call('admin-users-v2',{action:'set_active',id:A,active:false},tb)
  await call('request-daily-code-v2',{userId:A},'',429)
  await call('get-access-users-v2',null,'',403,'https://unexpected.invalid')
- console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP, permisos, admin, registro, replay, recuperación, cierre, XLSX, revocación. 3 correos simulados; cero red externa.')
+ console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP, permisos, admin, registro, lote atómico, edición, eliminación, replay, recuperación, cierre, XLSX, revocación. 3 correos simulados; cero red externa.')
 }finally{
  ;(Deno as any).serve=nativeServe
  await server.shutdown()

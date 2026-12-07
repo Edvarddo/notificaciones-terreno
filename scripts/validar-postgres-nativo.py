@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
   started=True
   assert scalar('show server_version').startswith('17.')
   file('tests/fixtures/esquema-publico.sql')
-  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2']:
+  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2']:
    file('supabase/drafts/'+name+'.sql')
   sql("insert into public.users(id,initials,email,role) values ('"+A+"','QA','qa@example.invalid','user'),('"+B+"','AD1','admin1@example.invalid','admin'),('"+C+"','AD2','admin2@example.invalid','admin')")
   def load():return json.loads(rpc('terreno_carga_v2',A,'crear_carga',{'fecha':DATE}).stdout)
@@ -54,6 +54,35 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
   def reserve():return scalar("set role service_role;select coalesce(public.terreno_reservar_reporte_v2('"+loadid+"')::text,'null')")
   assert sum(x!='null' for x in par(reserve))==1
   assert scalar('select count(*) from public.terreno_reportes_v2')=='1'
+  # Competing writes and close: each accepted row must be present in the frozen snapshot.
+  race_date='2026-12-08'
+  race_load=json.loads(rpc('terreno_carga_v2',A,'crear_carga',{'fecha':race_date}).stdout)['id']
+  base_row={**row,'fecha_certificacion':race_date,'carga_id':race_load}
+  rpc('terreno_mutacion_v2',A,'insertar',{'filas':[{**base_row,'id_notificacion':'10000000'}]})
+  import threading
+  barrier=threading.Barrier(9)
+  def race_insert(i):
+   barrier.wait()
+   return rpc('terreno_mutacion_v2',A,'insertar',{'filas':[{**base_row,'id_notificacion':str(10000001+i)}]},False)
+  def race_close():
+   barrier.wait()
+   return rpc('terreno_carga_v2',A,'cerrar_carga',{'fecha':race_date,'carga_id':race_load})
+  with concurrent.futures.ThreadPoolExecutor(max_workers=9) as pool:
+   writers=[pool.submit(race_insert,i) for i in range(8)]
+   closer=pool.submit(race_close)
+   assert closer.result().returncode==0
+   results=[job.result() for job in writers]
+  accepted=1+sum(r.returncode==0 for r in results)
+  assert int(scalar("select count(*) from public.notificaciones_terreno where carga_id='"+race_load+"'"))==accepted
+  assert int(scalar("select jsonb_array_length(snapshot->'registros') from public.terreno_reportes_v2 where carga_id='"+race_load+"'"))==accepted
+  assert rpc('terreno_mutacion_v2',A,'insertar',{'filas':[{**base_row,'id_notificacion':'10000099'}]},False).returncode!=0
+  print('PASS: 8 escrituras simultáneas contra cierre: snapshot consistente, sin inserciones tardías.')
+  # Global limit must survive concurrency and rotation of unknown identifiers.
+  def global_attempt():return json.loads(scalar("set role service_role;select public.terreno_limitar_acceso_v2('"+B+"','solicitar')"))
+  par(global_attempt,32)
+  assert scalar("select intentos from public.terreno_limites_global_v2 where operacion='solicitar'")=='31'
+  assert json.loads(scalar("set role service_role;select public.terreno_limitar_acceso_v2('"+A+"','solicitar')"))['allowed']==False
+  print('PASS: techo OTP global bajo 32 solicitudes concurrentes.')
   # Two admins trying to disable one another; only one may succeed.
   with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
    jobs=[pool.submit(rpc,'terreno_admin_v2',B,'set_active',{'id':C,'active':False},False),pool.submit(rpc,'terreno_admin_v2',C,'set_active',{'id':B,'active':False},False)]
@@ -75,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
    assert scalar('select count(*) from public.'+table)==scalar('select count(*) from public.'+table,'restauracion')
   assert sql('set role anon;select count(*) from public.notificaciones_terreno','restauracion',False).returncode!=0
   file('supabase/drafts/revertir_corte_permisos_v2.sql')
-  assert scalar('set role anon;select count(*) from public.notificaciones_terreno')=='1'
+  assert int(scalar('set role anon;select count(*) from public.notificaciones_terreno'))==accepted+1
   print('PASS: PostgreSQL 17 real; 8 altas concurrentes, 8 reintentos, 12 verificaciones, 8 cierres, 8 reservas, carrera de administradores, revocación y restauración sintética.')
   print('PASS: pg_dump + pg_restore; conteos y permisos verificados. No datos de producción.')
  finally:
