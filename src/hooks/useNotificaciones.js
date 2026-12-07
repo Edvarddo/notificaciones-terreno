@@ -1,3 +1,5 @@
+import { backendSeguro, mutacionSegura } from '../services/terrenoSeguro.js'
+import { prepararOperacionOffline, sincronizarOperacionSegura } from '../utils/offlineSeguro.js'
 import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
@@ -138,8 +140,12 @@ function useNotificaciones({
     )
   }
 
+  const guardarPendiente = op => agregarOperacionPendiente(backendSeguro ? prepararOperacionOffline(op,sessionUserId) : op)
+
   const refrescarPendientesSync = async () => {
-    const pendientes = await obtenerOperacionesPendientes().catch(() => [])
+    const todos = await obtenerOperacionesPendientes().catch(() => [])
+    // Do not display another account's pending data. Legacy items require separate reconciliation.
+    const pendientes = backendSeguro ? todos.filter(p=>p.propietario===sessionUserId || !p.propietario).map(p=>p.propietario ? p : {...p,payload:undefined,lastError:'Operación anterior sin propietario verificable; requiere revisión'}) : todos
 
     setPendientesSync(pendientes.length)
 
@@ -211,7 +217,13 @@ function useNotificaciones({
         if (pendiente.tipo !== 'guardarRegistro' && pendiente.tipo !== 'guardarLote') continue
 
         try {
-          if (pendiente.tipo === 'guardarRegistro') {
+          if (backendSeguro) {
+            const resultado=await sincronizarOperacionSegura(pendiente,sessionUserId,mutacionSegura)
+            if(resultado.estado!=='confirmado'){
+              errores += 1
+              continue
+            }
+          } else if (pendiente.tipo === 'guardarRegistro') {
             await ejecutarConReintentos(() => insertarRegistro(pendiente.payload))
           } else {
             await ejecutarConReintentos(() => insertarLote(pendiente.payload.filas || []))
@@ -223,7 +235,7 @@ function useNotificaciones({
           const mensajeError = String(error?.message || '')
           const esConflicto = /duplicate|unique/i.test(mensajeError)
 
-          if (esConflicto && pendiente.tipo === 'guardarRegistro') {
+          if (!backendSeguro && esConflicto && pendiente.tipo === 'guardarRegistro') {
             await eliminarOperacionPendiente(pendiente.id)
             sincronizados += 1
           } else {
@@ -570,7 +582,7 @@ function useNotificaciones({
       }
 
       try {
-        await agregarOperacionPendiente({
+        await guardarPendiente({
           tipo: 'guardarRegistro',
           payload: {
             id_notificacion: idLimpio || null,
@@ -650,7 +662,7 @@ function useNotificaciones({
     } catch (error) {
       if (esErrorDeRed(error)) {
         try {
-          await agregarOperacionPendiente({
+          await guardarPendiente({
             tipo: 'guardarRegistro',
             payload: {
               id_notificacion: idLimpio || null,
@@ -736,7 +748,7 @@ function useNotificaciones({
     } catch (error) {
       if (esErrorDeRed(error)) {
         try {
-          await agregarOperacionPendiente({
+          await guardarPendiente({
             tipo: 'guardarRegistro',
             payload: {
               id_notificacion: idLimpio || null,
@@ -975,7 +987,7 @@ function useNotificaciones({
 
     if (!navigator.onLine) {
       try {
-        await agregarOperacionPendiente({
+        await guardarPendiente({
           tipo: 'guardarLote',
           payload: { filas },
         })
@@ -1062,7 +1074,7 @@ function useNotificaciones({
     } catch (error) {
       if (esErrorDeRed(error)) {
         try {
-          await agregarOperacionPendiente({
+          await guardarPendiente({
             tipo: 'guardarLote',
             payload: { filas: filasOnline },
           })

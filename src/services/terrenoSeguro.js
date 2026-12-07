@@ -10,3 +10,5 @@ export async function mutacionSegura(action,payload) {
   if(!res.ok || data.ok!==true){const error=new Error(data.error||'No se pudo completar la operación');error.code=data.code;throw error}
   return data.data
 }
+
+export const consultasSeguras = backendSeguro && import.meta.env?.VITE_TERRENO_SECURE_READS === 'true'

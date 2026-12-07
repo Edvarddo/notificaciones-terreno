@@ -13,7 +13,7 @@ const day='2026-12-07'
 const fixture=`
 create role anon; create role authenticated; create role service_role bypassrls;
 create table public.users(id uuid primary key, active boolean not null, role text not null);
-create table public.cargas_terreno(id uuid primary key, user_id uuid references public.users, estado text not null, fecha_certificacion date not null);
+create table public.cargas_terreno(id uuid primary key, user_id uuid references public.users, estado text not null, fecha_certificacion date not null, creada_en timestamptz default now(), cerrada_en timestamptz);
 create table public.notificaciones_terreno(
  id bigint generated always as identity primary key, id_notificacion text, fecha_certificacion date not null,
  hora char(4) not null, codigo text not null, observacion text not null, comentarios text,
@@ -39,8 +39,10 @@ test('RPC real en PostgreSQL aislado: grants, propietario, lote atómico y audit
  try{
   await db.exec(fixture)
   await db.query("insert into public.users values ($1,true,'user'),($2,true,'user'),($3,true,'admin'),($4,false,'user')",[A,B,ADMIN,DISABLED])
-  await db.query("insert into public.cargas_terreno values ($1,$2,'activa',$5),($3,$4,'activa',$5),($6,$2,'cerrada',$5)",[C,A,OTHER,B,day,CLOSED])
+  await db.query("insert into public.cargas_terreno(id,user_id,estado,fecha_certificacion) values ($1,$2,'activa',$5),($3,$4,'activa',$5),($6,$2,'cerrada',$5)",[C,A,OTHER,B,day,CLOSED])
+  await db.exec(await readFile(new URL('../supabase/drafts/auditoria_consultas_v2.sql',import.meta.url),'utf8'))
   await db.exec(rpcSql)
+  await db.exec(await readFile(new URL('../supabase/drafts/offline_seguro_v2.sql',import.meta.url),'utf8'))
   const rpc=(actor,action,payload)=>db.query('select public.terreno_mutacion_v2($1::uuid,$2,$3::jsonb) as result',[actor,action,JSON.stringify(payload)])
   const count=async()=>Number((await db.query('select count(*) as n from public.notificaciones_terreno')).rows[0].n)
   for(const role of ['anon','authenticated']){
@@ -66,5 +68,28 @@ test('RPC real en PostgreSQL aislado: grants, propietario, lote atómico y audit
   await rpc(ADMIN,'eliminar',{id,motivo:'Prueba administrativa'})
   assert.equal(await count(),0)
   assert.deepEqual((await db.query('select actor_user_id,motivo from public.auditoria_acciones')).rows,[{actor_user_id:ADMIN,motivo:'Prueba administrativa'}])
+  const audit=(await db.query('select actor_id,accion,antes,despues from public.terreno_auditoria_v2 order by id')).rows
+  assert.equal(audit.length,3);assert.equal(audit[0].accion,'insertar');assert.equal(audit[1].antes.codigo,'D1');assert.equal(audit[1].despues.codigo,'D2');assert.equal(audit[2].actor_id,ADMIN)
+  const replay=async(actor,p)=>(await db.query('select public.terreno_replay_v2($1,$2,$3::jsonb) as r',[actor,'replay_offline',JSON.stringify(p)])).rows[0].r
+  const op={propietario:A,operacion_id:'30000000-0000-4000-8000-000000000001',filas:[row('005')]}
+  await assert.rejects(replay(B,op),e=>e.code==='42501')
+  assert.equal((await replay(A,op)).reutilizado,false)
+  assert.equal((await replay(A,op)).reutilizado,true)
+  assert.equal(await count(),1)
+  await assert.rejects(replay(A,{...op,filas:[row('006')]}),e=>e.code==='22023')
+  await assert.rejects(replay(A,{...op,operacion_id:'30000000-0000-4000-8000-000000000002'}),e=>e.code==='23505')
+  assert.equal(Number((await db.query('select count(*) as n from public.terreno_offline_recibos_v2')).rows[0].n),1)
+  const read=async(actor,action,p)=>(await db.query('select public.terreno_consulta_v2($1,$2,$3::jsonb) as r',[actor,action,JSON.stringify(p)])).rows[0].r
+  const range={inicio:day,fin:day,offset:0,limit:500}
+  assert.equal((await read(A,'consultar_registros',range)).count,1)
+  assert.equal((await read(B,'consultar_registros',range)).count,0)
+  assert.equal((await read(ADMIN,'consultar_registros',range)).count,1)
+  await assert.rejects(read(DISABLED,'consultar_registros',range),e=>e.code==='42501')
+  const agg=(await db.query('select public.terreno_resumen_publico_v2($1,$1) as r',[day])).rows[0].r
+  assert.deepEqual(Object.keys(agg[0]).sort(),['fecha','notificaciones','puntos'])
+  await db.exec('reset role; set role anon')
+  await assert.rejects(read(A,'consultar_registros',range),e=>e.code==='42501')
+  await assert.rejects(db.query('select * from public.terreno_auditoria_v2'),e=>e.code==='42501')
+  await assert.rejects(replay(A,op),e=>e.code==='42501')
  }finally{await db.close()}
 })

@@ -17,5 +17,5 @@ Deno.serve(createHandler({
     return await res.json()
   },
   execute: (actor: string, action: string, payload: unknown) =>
-    db.rpc(['crear_carga','cerrar_carga'].includes(action) ? 'terreno_carga_v2' : 'terreno_mutacion_v2', { p_actor: actor, p_action: action, p_payload: payload }),
+    db.rpc(['crear_carga','cerrar_carga'].includes(action) ? 'terreno_carga_v2' : ['consultar_registros','consultar_cargas'].includes(action) ? 'terreno_consulta_v2' : action==='replay_offline' ? 'terreno_replay_v2' : 'terreno_mutacion_v2', { p_actor: actor, p_action: action, p_payload: payload }),
 }))

@@ -13,6 +13,13 @@ export function validateAction(body) {
   if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
   const p=body.payload
   switch(body.action){
+    case 'consultar_registros':
+    case 'consultar_cargas':
+      if (!only(p,new Set(['inicio','fin','offset','limit',...(body.action==='consultar_registros'?['carga_id']:[])])) || !fechaOk(p.inicio) || !fechaOk(p.fin) || p.fin<p.inicio || Date.parse(p.fin)-Date.parse(p.inicio)>366*86400000 || !Number.isInteger(p.offset) || p.offset<0 || p.offset>1000000 || !Number.isInteger(p.limit) || p.limit<1 || p.limit>500 || (p.carga_id!=null && !uuid.test(String(p.carga_id)))) return null
+      return {action:body.action,payload:p}
+    case 'replay_offline':
+      if (!only(p,new Set(['propietario','operacion_id','filas'])) || !uuid.test(String(p.propietario||'')) || !uuid.test(String(p.operacion_id||'')) || !validateAction({action:'insertar',payload:{filas:p.filas}})) return null
+      return {action:body.action,payload:p}
     case 'crear_carga':
       if (!only(p,new Set(['fecha'])) || !fechaOk(p.fecha)) return null
       return {action:body.action,payload:p}
@@ -51,6 +58,7 @@ export function createHandler({verifySession,execute,origins=[]}) {
     let command
     try { const raw=await request.text(); if(raw.length>1_000_000)return reply(413,{ok:false,error:'Solicitud demasiado grande'});command=validateAction(JSON.parse(raw)) } catch {return reply(400,{ok:false,error:'Solicitud inválida'})}
     if(!command)return reply(400,{ok:false,error:'Operación o campos inválidos'})
+    if(command.action==='replay_offline' && command.payload.propietario!==session.user_id) return reply(403,{ok:false,error:'Operación de otro usuario'})
     try {
       const {data,error}=await execute(session.user_id,command.action,command.payload)
       if(error){

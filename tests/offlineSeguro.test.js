@@ -1,0 +1,29 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { prepararOperacionOffline,evaluarPendiente,sincronizarOperacionSegura } from '../src/utils/offlineSeguro.js'
+import { validateAction } from '../supabase/functions/terreno-seguro-v2/handler.js'
+const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',id='20000000-0000-4000-8000-000000000001'
+const fila={carga_id:id,fecha_certificacion:'2026-12-07',hora:'0900',codigo:'D1',observacion:'.',es_no_urbana:false}
+const op=prepararOperacionOffline({tipo:'guardarRegistro',payload:fila},a,()=>id)
+test('cola con propietario y clave estable; no reasigna identidad',()=>{
+ assert.equal(op.propietario,a);assert.equal(op.operacion_id,id)
+ assert.equal(evaluarPendiente(op,b).estado,'otro_usuario')
+ assert.equal(evaluarPendiente({...op,propietario:undefined},a).estado,'revision_legacy')
+ assert.equal(evaluarPendiente({...op,payload:{...fila,carga_id:null}},a).estado,'revision_carga')
+ assert.equal(evaluarPendiente(op,null).estado,'sesion_requerida')
+})
+test('sincronización confirma únicamente recibo de servidor con cantidad correcta',async()=>{
+ let calls=0; const send=async(action,p)=>{calls++;assert.equal(action,'replay_offline');assert.equal(p.operacion_id,id);return {resultado:{count:1},reutilizado:true}}
+ assert.equal((await sincronizarOperacionSegura(op,b,send)).estado,'otro_usuario');assert.equal(calls,0)
+ assert.equal((await sincronizarOperacionSegura(op,a,send)).estado,'confirmado');assert.equal(calls,1)
+ await assert.rejects(sincronizarOperacionSegura(op,a,async()=>({resultado:{count:0}})))
+ await assert.rejects(sincronizarOperacionSegura(op,a,async()=>{throw Error('duplicate')}))
+})
+test('contratos API de consulta y replay validan alcance',()=>{
+ const r={inicio:'2026-12-01',fin:'2026-12-07',offset:0,limit:500}
+ assert.ok(validateAction({action:'consultar_registros',payload:r}))
+ assert.equal(validateAction({action:'consultar_registros',payload:{...r,limit:501}}),null)
+ assert.equal(validateAction({action:'consultar_cargas',payload:{...r,user_id:b}}),null)
+ assert.ok(validateAction({action:'replay_offline',payload:evaluarPendiente(op,a).payload}))
+ assert.equal(validateAction({action:'replay_offline',payload:{...evaluarPendiente(op,a).payload,operacion_id:'x'}}),null)
+})
