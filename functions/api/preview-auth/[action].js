@@ -6,6 +6,15 @@ export async function onRequest(context) {
   const {request, params, env} = context
   const action = params.action
   if ((env.PREVIEW_AUTH_PROXY !== 'true' && env.VITE_PREVIEW_READ_ONLY !== 'true') || !permitidos.has(action)) return json({ok:false,error:'No disponible'},404)
+  if (request.method === 'OPTIONS') {
+    try {
+      const r = await fetch(upstream+'/functions/v1/'+action, {method:'OPTIONS', redirect:'manual'});
+      return json({ok:r.ok,upstreamStatus:r.status},r.ok?200:502)
+    } catch (error) {
+      console.error('Preview auth connectivity:',action,error?.name,error?.message)
+      return json({ok:false,error:'Conexión upstream fallida',detail:String(error?.message || error).slice(0,180)},502)
+    }
+  }
   if (request.method !== 'POST') return json({ok:false,error:'Método no permitido'},405)
   if (request.headers.get('Origin') !== new URL(request.url).origin) return json({ok:false,error:'Origen no permitido'},403)
   let body
@@ -35,7 +44,8 @@ export async function onRequest(context) {
   if (auth && ['validate-access-session','admin-users'].includes(action)) headers.set('Authorization',auth)
   if (action === 'admin-users' && env.VITE_SUPABASE_KEY) headers.set('apikey',env.VITE_SUPABASE_KEY)
   try {
-    const response = await fetch(upstream+'/functions/v1/'+action,{method:'POST',headers,body:JSON.stringify(body),redirect:'error'})
-    return new Response(await response.text(),{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
-  } catch { return json({ok:false,error:'No se pudo consultar el acceso'},502) }
+    const response = await fetch(upstream+'/functions/v1/'+action,{method:'POST',headers,body:JSON.stringify(body),redirect:'manual'})
+    if (response.status >= 300 && response.status < 400) return json({ok:false,error:'Redirección inesperada del servicio de acceso'},502)
+    return new Response(response.status===204?null:await response.text(),{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
+  } catch (error) { console.error('Preview auth upstream:',action,error?.name,error?.message); return json({ok:false,error:'No se pudo consultar el acceso'},502) }
 }
