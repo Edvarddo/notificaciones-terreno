@@ -1,3 +1,4 @@
+import {leerJsonLimitado} from '../_shared/solicitud-v2.js'
 // Candidate only; production functions are unchanged.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const insertFields = new Set(['id_notificacion','fecha_certificacion','hora','codigo','observacion','comentarios','es_no_urbana','geolocalizacion_fuente','latitud','longitud','codigo_lote','carga_id','rit','año'])
@@ -7,6 +8,12 @@ const only = (obj, keys) => object(obj) && Object.keys(obj).every(k => keys.has(
 const idOk = id => Number.isSafeInteger(id) && id > 0
 const hasText = (v,n=4096) => typeof v === 'string' && v.trim().length>0 && v.length<=n
 
+const horaOk=v=>typeof v==='string'&&/^([01][0-9]|2[0-3])[0-5][0-9]$/.test(v)
+const textOk=(v,n)=>typeof v==='string'&&v.length<=n&&!v.includes('\u0000')
+const opcionalTexto=(v,n)=>v==null||textOk(v,n)
+const coordOk=(v,n)=>v==null||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=n)
+const uuidOk=v=>typeof v==='string'&&uuid.test(v)
+const anioOk=v=>v==null||(typeof v==='number'&&Number.isInteger(v)&&v>=1&&v<=9999)||(typeof v==='string'&&/^\d{1,4}$/.test(v)&&Number(v)>0)
 const fechaOk = v => typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v
 
 export function validateAction(body) {
@@ -41,10 +48,10 @@ export function validateAction(body) {
       return {action:body.action,payload:p}
     case 'insertar':
       if (!only(p,new Set(['filas'])) || !Array.isArray(p.filas) || !p.filas.length || p.filas.length>500) return null
-      if (!p.filas.every(f=>only(f,insertFields) && uuid.test(String(f.carga_id||'')) && /^\d{4}-\d{2}-\d{2}$/.test(f.fecha_certificacion||'') && /^\d{4}$/.test(f.hora||'') && hasText(f.codigo,32) && typeof f.es_no_urbana==='boolean' && typeof f.observacion==='string')) return null
+      if (!p.filas.every(f=>only(f,insertFields) && uuidOk(f.carga_id) && fechaOk(f.fecha_certificacion) && horaOk(f.hora) && hasText(f.codigo,32) && textOk(f.codigo,32) && typeof f.es_no_urbana==='boolean' && textOk(f.observacion,8192) && opcionalTexto(f.comentarios,8192) && opcionalTexto(f.id_notificacion,128) && opcionalTexto(f.rit,20) && anioOk(f.año) && opcionalTexto(f.codigo_lote,256) && opcionalTexto(f.geolocalizacion_fuente,128) && coordOk(f.latitud,90) && coordOk(f.longitud,180))) return null
       return {action:body.action,payload:p}
     case 'actualizar':
-      if (!only(p,new Set(['id','cambios'])) || !idOk(p.id) || !only(p.cambios,updateFields) || Object.keys(p.cambios).length!==updateFields.size || !hasText(p.cambios.codigo,32) || !/^\d{4}$/.test(p.cambios.hora||'') || typeof p.cambios.es_no_urbana!=='boolean' || typeof p.cambios.observacion!=='string' || typeof p.cambios.comentarios!=='string' || !(p.cambios.codigo_lote===null||typeof p.cambios.codigo_lote==='string')) return null
+      if (!only(p,new Set(['id','cambios'])) || !idOk(p.id) || !only(p.cambios,updateFields) || Object.keys(p.cambios).length!==updateFields.size || !hasText(p.cambios.codigo,32) || !horaOk(p.cambios.hora) || typeof p.cambios.es_no_urbana!=='boolean' || !textOk(p.cambios.observacion,8192) || !textOk(p.cambios.comentarios,8192) || !opcionalTexto(p.cambios.codigo_lote,256) || !textOk(p.cambios.codigo,32)) return null
       return {action:body.action,payload:p}
     case 'eliminar':
       if (!only(p,new Set(['id','motivo'])) || !idOk(p.id) || !hasText(p.motivo,1000)) return null
@@ -69,15 +76,15 @@ export function createHandler({verifySession,execute,origins=/** @type {string[]
     let session
     try { session=await verifySession(bearer) } catch { return reply(503,{ok:false,error:'No se pudo validar la sesión'}) }
     if(!session?.ok || !uuid.test(String(session.user_id||'')) || !Number.isFinite(Date.parse(session.session_expires_at)) || Date.parse(session.session_expires_at)<=Date.now()) return reply(401,{ok:false,error:'Sesión inválida o expirada'})
-    if(!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return reply(415,{ok:false,error:'Formato no permitido'})
-    let command
-    try { const raw=await request.text(); if(raw.length>1_000_000)return reply(413,{ok:false,error:'Solicitud demasiado grande'});command=validateAction(JSON.parse(raw)) } catch {return reply(400,{ok:false,error:'Solicitud inválida'})}
+    const parsed=await leerJsonLimitado(request,1_000_000)
+    if(parsed.status!==200)return reply(parsed.status,{ok:false,error:parsed.status===413?'Solicitud demasiado grande':parsed.status===415?'Formato no permitido':'Solicitud inválida'})
+    const command=validateAction(parsed.body)
     if(!command)return reply(400,{ok:false,error:'Operación o campos inválidos'})
     if(command.action==='replay_offline' && command.payload.propietario!==session.user_id) return reply(403,{ok:false,error:'Operación de otro usuario'})
     try {
       const {data,error}=await execute(session.user_id,command.action,command.payload)
       if(error){
-        const status=error.code==='42501'?403:error.code==='P0002'?404:error.code==='23505'?409:error.code==='22023'?400:500
+        const status=error.code==='42501'?403:error.code==='P0002'?404:error.code==='23505'?409:['22023','22001','22003','22007','22008','22P02','23502','23514'].includes(error.code)?400:500
         return reply(status,{ok:false,error:status===403?'Operación no autorizada':status===404?'Registro o carga no disponible':status===409?'Registro duplicado':status===400?'Datos inválidos':'No se pudo completar la operación',code:status===500?'INTERNAL':error.code})
       }
       return reply(200,{ok:true,data})

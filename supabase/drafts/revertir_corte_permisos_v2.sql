@@ -76,4 +76,10 @@ grant execute on function public.auditar_eliminacion_notificacion() to authentic
 grant execute on function public.eliminar_notificacion_auditada(bigint,text,uuid) to public;
 grant execute on function public.eliminar_notificacion_auditada(bigint,text,uuid) to anon;
 grant execute on function public.eliminar_notificacion_auditada(bigint,text,uuid) to authenticated;
+grant maintain on table public.notificaciones_terreno to anon,authenticated;
+grant maintain on table public.cargas_terreno to anon,authenticated;
+grant maintain on table public.users to anon,authenticated;
+grant maintain on table public.daily_access_codes to anon,authenticated;
+grant maintain on table public.auditoria_acciones to anon,authenticated;
+grant usage,select,update on sequence public.notificaciones_terreno_id_seq,public.auditoria_acciones_id_seq,public.daily_access_codes_id_seq to anon,authenticated;
 commit;

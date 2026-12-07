@@ -33,6 +33,10 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
   started=True
   assert scalar('show server_version').startswith('17.')
   file('tests/fixtures/esquema-publico.sql')
+  file('tests/fixtures/default-grants-supabase.sql')
+  acl_query="select coalesce(jsonb_agg(to_jsonb(x) order by name,role,privilege),'[]') from (select c.relname as name,r.role,p.privilege from pg_class c join pg_namespace ns on ns.oid=c.relnamespace cross join (values ('anon'),('authenticated')) r(role) cross join (values ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE'),('REFERENCES'),('TRIGGER'),('MAINTAIN')) p(privilege) where ns.nspname='public' and c.relkind='r' and c.relname in ('notificaciones_terreno','cargas_terreno','users','daily_access_codes','auditoria_acciones') and has_table_privilege(r.role,c.oid,p.privilege)) x"
+  seq_query="select coalesce(jsonb_agg(to_jsonb(x) order by name,role,privilege),'[]') from (select c.relname as name,r.role,p.privilege from pg_class c join pg_namespace ns on ns.oid=c.relnamespace cross join (values ('anon'),('authenticated')) r(role) cross join (values ('SELECT'),('USAGE'),('UPDATE')) p(privilege) where ns.nspname='public' and c.relkind='S' and c.relname in ('notificaciones_terreno_id_seq','auditoria_acciones_id_seq','daily_access_codes_id_seq') and has_sequence_privilege(r.role,c.oid,p.privilege)) x"
+  before_acl=scalar(acl_query);before_seq=scalar(seq_query)
   for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2','observabilidad_v2']:
    file('supabase/drafts/'+name+'.sql')
   sql("insert into public.users(id,initials,email,role) values ('"+A+"','QA','qa@example.invalid','user'),('"+B+"','AD1','admin1@example.invalid','admin'),('"+C+"','AD2','admin2@example.invalid','admin')")
@@ -91,6 +95,9 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
   assert scalar("select count(*) from public.users where role='admin' and active")=='1'
   assert scalar('select count(*) from public.terreno_admin_auditoria_v2')=='1'
   file('supabase/drafts/corte_permisos_v2.sql')
+  file('scripts/comprobar-permisos-candidato.sql')
+  assert scalar(acl_query)=='[]' and scalar(seq_query)=='[]'
+  print('PASS: comprobación de tablas, columnas, secuencias, funciones y RLS con grants por defecto permisivos.')
   for role in ['anon','authenticated']:
    for table in ['users','notificaciones_terreno','cargas_terreno','terreno_sesiones_v2','terreno_reportes_v2']:
     assert sql('set role '+role+'; select count(*) from public.'+table,check=False).returncode!=0
@@ -104,6 +111,8 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
    assert scalar('select count(*) from public.'+table)==scalar('select count(*) from public.'+table,'restauracion')
   assert sql('set role anon;select count(*) from public.notificaciones_terreno','restauracion',False).returncode!=0
   file('supabase/drafts/revertir_corte_permisos_v2.sql')
+  assert scalar(acl_query)==before_acl and scalar(seq_query)==before_seq
+  print('PASS: reversión reproduce permisos originales de tablas y secuencias, incluido MAINTAIN.')
   assert int(scalar('set role anon;select count(*) from public.notificaciones_terreno'))==accepted+1
   print('PASS: PostgreSQL 17 real; 8 altas concurrentes, 8 reintentos, 12 verificaciones, 8 cierres, 8 reservas, carrera de administradores, revocación y restauración sintética.')
   print('PASS: pg_dump + pg_restore; conteos y permisos verificados. No datos de producción.')

@@ -38,7 +38,7 @@ const root =
 globalThis.__NOTIFICACIONES_APP_ROOT__ = root
 root.render(
   <>
-  {(SOLO_LECTURA || import.meta.env.VITE_PREVIEW_ENV === "true") && <div role="status" style={{background:"#fff3cd",color:"#654c00",padding:"8px 16px",textAlign:"center",fontSize:13}}>Desarrollo · Datos de producción · {SOLO_LECTURA ? "Solo consulta" : "Los cambios afectan registros reales"}</div>}
+  {(SOLO_LECTURA || import.meta.env.VITE_PREVIEW_ENV === "true") && <div role="status" style={{background:"#fff3cd",color:"#654c00",padding:"8px 16px",textAlign:"center",fontSize:13}}>{backendSeguro ? "Candidato v2 · Entorno independiente" : "Desarrollo · Datos de producción"} · {SOLO_LECTURA ? "Solo consulta" : backendSeguro ? "Validación aislada" : "Los cambios afectan registros reales"}</div>}
   <Suspense fallback={<p role="status">Cargando…</p>}>
   {esMonitoreoPublico ? (
     backendSeguro ? <ToastProvider><AuthGate><PublicMonitorApp /></AuthGate></ToastProvider> : <PublicMonitorApp />

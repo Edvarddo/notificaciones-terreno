@@ -13,6 +13,7 @@ create table public.terreno_auditoria_v2 (
 alter table public.terreno_auditoria_v2 enable row level security;
 revoke all on public.terreno_auditoria_v2 from public,anon,authenticated;
 grant select,insert on public.terreno_auditoria_v2 to service_role;
+revoke all on sequence public.terreno_auditoria_v2_id_seq from public,anon,authenticated;
 grant usage on sequence public.terreno_auditoria_v2_id_seq to service_role;
 create function public.terreno_consulta_v2(p_actor uuid,p_action text,p_payload jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$

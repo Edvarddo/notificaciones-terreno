@@ -50,11 +50,11 @@ export async function validateAccessSession(overrideToken) {
     const res = await fetch(VALIDATE_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`}})
     const body = await json(res)
     if (!res.ok || body?.ok !== true) {
-      if (!overrideToken && [401,403].includes(res.status)) clearAccessSession()
+      if (!overrideToken && localStorage.getItem(TOKEN)===token && [401,403].includes(res.status)) clearAccessSession()
       return {ok:false,error:body.error || `HTTP ${res.status}`,status:res.status}
     }
     if (typeof body.user_id !== 'string' || !Number.isFinite(Date.parse(body.session_expires_at)) || Date.parse(body.session_expires_at) <= Date.now()) return {ok:false,error:'Respuesta de sesión incompleta'}
-    if (!overrideToken) {
+    if (!overrideToken && localStorage.getItem(TOKEN)===token) {
       localStorage.setItem(EXPIRES,body.session_expires_at)
       localStorage.setItem(USER,body.user_id)
     }

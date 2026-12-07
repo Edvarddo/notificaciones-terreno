@@ -13,7 +13,7 @@
     "test:browser:secure": "playwright test --config playwright.seguro.config.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.104.0",
+    "@supabase/supabase-js": "2.104.0",
     "@turf/boolean-point-in-polygon": "^7.3.5",
     "@turf/helpers": "^7.3.5",
     "@vitejs/plugin-basic-ssl": "^2.3.0",

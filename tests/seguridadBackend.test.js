@@ -24,3 +24,21 @@ test('rechaza lote vacío, excesivo o sin carga',()=>{for(const filas of [[],Arr
 test('origen rechazado antes de ejecutar',async()=>{const x=setup();assert.equal((await x.handler(req(valid,'Bearer test',{Origin:'https://other.invalid'}))).status,403);assert.equal(x.calls.length,0)})
 test('permisos de DB y duplicados se propagan sin filtrar errores internos',async()=>{for(const [code,status] of [['42501',403],['23505',409],['XX000',500]]){const x=setup(session,{error:{code,message:'PRIVATE DETAILS'}});const r=await x.handler(req());assert.equal(r.status,status);assert.ok(!(await r.text()).includes('PRIVATE DETAILS'))}})
 test('si el validador falla no se escribe',async()=>{let executed=false;const h=createHandler({origins:[origin],verifySession:async()=>{throw Error('network')},execute:async()=>{executed=true}});assert.equal((await h(req())).status,503);assert.equal(executed,false)})
+
+
+test('valida fecha real, hora, coordenadas, tipos y tamaños sin llegar a SQL',async()=>{
+ const f={carga_id:actor,fecha_certificacion:'2026-12-07',hora:'2359',codigo:'D1',observacion:'.',es_no_urbana:false,latitud:-22.4,longitud:-68.9,año:'2026'}
+ assert.ok(validateAction({action:'insertar',payload:{filas:[f]}}))
+ for(const patch of [{fecha_certificacion:'2026-02-30'},{hora:'2460'},{hora:900},{latitud:91},{longitud:'-68.9'},{rit:'a'.repeat(21)},{observacion:'a'.repeat(8193)},{codigo_lote:{}},{año:'invalid'},{comentarios:'\u0000'}]){
+  const x=setup()
+  assert.equal((await x.handler(req({action:'insertar',payload:{filas:[{...f,...patch}]}}))).status,400)
+  assert.equal(x.calls.length,0)
+ }
+})
+test('solicitudes excesivas por bytes o content-length son rechazadas antes de ejecutar',async()=>{
+ const x=setup()
+ assert.equal((await x.handler(req({action:'eliminar',payload:{id:7,motivo:'á'.repeat(600000)}}))).status,413)
+ assert.equal((await x.handler(req(valid,'Bearer test',{'Content-Length':'1000001'}))).status,413)
+ assert.equal((await x.handler(req(valid,'Bearer test',{'Content-Type':'application/json-invalid'}))).status,415)
+ assert.equal(x.calls.length,0)
+})

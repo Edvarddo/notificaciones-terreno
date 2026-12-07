@@ -404,3 +404,7 @@ grant TRIGGER on public."users" to service_role;
 grant usage,select on all sequences in schema public to service_role;
 grant execute on function public.eliminar_notificacion_auditada(bigint,text,uuid) to service_role;
 -- Supabase platform roles/gateway not reproduced; sequence permissions for service_role are fixture assumptions.
+
+-- PostgreSQL 17 production ACL confirmed by read-only catalog query.
+grant maintain on table public.notificaciones_terreno,public.cargas_terreno,public.users,public.daily_access_codes,public.auditoria_acciones to anon,authenticated,service_role;
+grant usage,select,update on sequence public.notificaciones_terreno_id_seq,public.auditoria_acciones_id_seq,public.daily_access_codes_id_seq to anon,authenticated,service_role;

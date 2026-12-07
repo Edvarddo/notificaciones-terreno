@@ -24,7 +24,9 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
   run('pg_ctl','-D',data,'-l',t/'pg.log','-o',"-c listen_addresses='' -k "+str(sock)+" -p 55438 -c max_connections=20 -c shared_buffers=32MB",'start','-w')
   started=True
   file('tests/fixtures/esquema-publico.sql')
+  file('tests/fixtures/default-grants-supabase.sql')
   for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2','observabilidad_v2','corte_permisos_v2']:file('supabase/drafts/'+name+'.sql')
+  file('scripts/comprobar-permisos-candidato.sql')
   sql("insert into public.users(id,initials,email,role) values ('10000000-0000-4000-8000-000000000001','QA','qa@example.invalid','user'),('10000000-0000-4000-8000-000000000002','ADM','admin@example.invalid','admin')")
   sql('create role authenticator noinherit login; grant anon,authenticated,service_role to authenticator; grant usage on schema public to anon,authenticated,service_role;')
   with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]

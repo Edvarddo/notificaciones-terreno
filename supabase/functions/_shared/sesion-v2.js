@@ -1,3 +1,4 @@
+import {leerJsonLimitado} from './solicitud-v2.js'
 const tokenPattern=/^v2[.][a-f0-9]{64}$/
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
 export function crearTokenV2(){return 'v2.'+hex(crypto.getRandomValues(new Uint8Array(32)))}
@@ -31,10 +32,9 @@ export function createSessionHandler({db,origins=/** @type {string[]} */ ([])}){
   const hash=await hashTokenV2(token)
   if(!hash)return reply(401,{ok:false,error:'Sesión requerida'})
   try{
-   const raw=await req.text()
-   if(raw.length>256)return reply(400,{ok:false,error:'Solicitud inválida'})
-   let body
-   try{body=raw?JSON.parse(raw):{}}catch{return reply(400,{ok:false,error:'Solicitud inválida'})}
+   const parsed=await leerJsonLimitado(req,256,{allowEmpty:true})
+   if(parsed.status!==200)return reply(parsed.status,{ok:false,error:'Solicitud inválida'})
+   const body=parsed.body
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='action'))return reply(400,{ok:false,error:'Solicitud inválida'})
    const action=body.action||'validate'
    if(action==='logout'){
@@ -57,10 +57,9 @@ export function createAdminHandler({db,origins=/** @type {string[]} */ ([])}){
   try{
    const session=await verificarSesionV2(db,bearerToken(req))
    if(!session.ok)return reply(401,{ok:false,error:'Sesión requerida'})
-   const raw=await req.text()
-   if(raw.length>4096)return reply(413,{ok:false,error:'Solicitud demasiado grande'})
-   let body
-   try{body=JSON.parse(raw)}catch{return reply(400,{ok:false,error:'Solicitud inválida'})}
+   const parsed=await leerJsonLimitado(req,4096)
+   if(parsed.status!==200)return reply(parsed.status,{ok:false,error:'Solicitud inválida'})
+   const body=parsed.body
    if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{ok:false,error:'Solicitud inválida'})
    const {action='me',...payload}=body
    const allowed={me:[],list:[],create:['initials','email'],set_active:['id','active'],set_role:['id','role'],diagnostico:[],auditoria:['inicio','fin','tipo','limit','antes_id']}

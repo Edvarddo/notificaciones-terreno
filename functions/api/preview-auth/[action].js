@@ -4,6 +4,7 @@ const json = (data, status = 400) => Response.json(data, {status, headers: {'Cac
 
 export async function onRequest(context) {
   const {request, params, env} = context
+  if(env.VITE_TERRENO_SECURE_API==='true')return json({ok:false,error:'Ruta legada no disponible en candidato v2'},404)
   const action = params.action
   if ((env.PREVIEW_AUTH_PROXY !== 'true' && env.VITE_PREVIEW_READ_ONLY !== 'true') || !permitidos.has(action)) return json({ok:false,error:'No disponible'},404)
   if (request.method === 'OPTIONS') {

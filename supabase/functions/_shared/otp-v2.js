@@ -1,3 +1,4 @@
+import {leerJsonLimitado} from './solicitud-v2.js'
 // Candidate OTPs are domain-separated, user-bound HMACs, not legacy hashes.
 export async function hashCodigoV2(secret,userId,fecha,code){
  if(typeof secret!=='string'||!secret||!userId||!fecha||!code)throw Error('Configuración OTP inválida')
@@ -12,24 +13,4 @@ export function codigoAleatorioV2(random=bytes=>crypto.getRandomValues(bytes)){
  do{random(bytes)}while(bytes[0]>=limit)
  return String(bytes[0]%1000000).padStart(6,'0')
 }
-export async function leerSolicitudOTP(req){
- if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return {status:415}
- const reader=req.body?.getReader()
- if(!reader)return {status:400}
- let total=0
- const decoder=new TextDecoder()
- let text=''
- try{
-  while(true){
-   const {done,value}=await reader.read()
-   if(done)break
-   total+=value.byteLength
-   if(total>1024){await reader.cancel();return {status:413}}
-   text+=decoder.decode(value,{stream:true})
-  }
-  text+=decoder.decode()
-  const body=JSON.parse(text)
-  return body&&typeof body==='object'&&!Array.isArray(body)?{status:200,body}:{status:400}
- }catch{return {status:400}}
- finally{reader.releaseLock()}
-}
+export const leerSolicitudOTP=req=>leerJsonLimitado(req,1024)

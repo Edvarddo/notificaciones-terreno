@@ -1,3 +1,4 @@
+import {backendSeguro} from '../services/terrenoSeguro.js'
 import { useEffect, useState } from 'react'
 import { requestDailyCode, validateAccessSession, verifyDailyCode, clearAccessSession, revokeAccessSession } from '../services/auth'
 
@@ -114,6 +115,37 @@ export default function useDailyCodeSession() {
       cancelled = true
     }
   }, [])
+
+  useEffect(()=>{
+    if(!backendSeguro||!sessionUserId||!sessionExpiresAt)return
+    let stopped=false,running=false
+    const original=localStorage.getItem('daily_access_token')
+    const invalidate=()=>{
+      if(stopped)return
+      // A different account's session must not be silently adopted by this tab.
+      if(localStorage.getItem('daily_access_token')===original||!localStorage.getItem('daily_access_token'))clearSession()
+      else {setSessionUserId(null);setSessionExpiresAt(null);setModalOpen(true)}
+      setError('La sesión cambió o fue revocada. Ingresa nuevamente.')
+    }
+    const storage=e=>{if(e.key===null||e.key==='daily_access_token')invalidate()}
+    const check=async()=>{
+      if(stopped||running||document.visibilityState==='hidden'||!navigator.onLine)return
+      if(localStorage.getItem('daily_access_token')!==original){invalidate();return}
+      running=true
+      try{
+        const result=await validateAccessSession(original)
+        if(stopped||localStorage.getItem('daily_access_token')!==original)return
+        if([401,403].includes(result.status)||(result.ok&&result.user_id!==sessionUserId))invalidate()
+      }finally{running=false}
+    }
+    window.addEventListener('storage',storage)
+    window.addEventListener('terreno-sesion-invalida',invalidate)
+    window.addEventListener('focus',check)
+    window.addEventListener('online',check)
+    document.addEventListener('visibilitychange',check)
+    const interval=setInterval(check,60000)
+    return ()=>{stopped=true;clearInterval(interval);window.removeEventListener('storage',storage);window.removeEventListener('terreno-sesion-invalida',invalidate);window.removeEventListener('focus',check);window.removeEventListener('online',check);document.removeEventListener('visibilitychange',check)}
+  },[sessionUserId,sessionExpiresAt])
 
   useEffect(() => {
     if (sessionExpiresAt && !hasValidSession) {

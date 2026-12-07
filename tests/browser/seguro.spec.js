@@ -219,3 +219,19 @@ test('administrador consulta diagnóstico, auditoría y cursor sin REST público
  await expect(page.getByText('Registro creado',{exact:true})).toHaveCount(0)
  expect(req.rest).toEqual([])
 })
+
+
+test('cambio de sesión en otra pestaña cierra vista anterior sin borrar el token nuevo',async({page,context})=>{
+ const req=await mock(page,{loggedIn:true})
+ await page.goto('/resumen-mensual')
+ await expect(page.getByRole('heading',{name:'Resumen mensual'})).toBeVisible()
+ const other=await context.newPage()
+ await other.route('**/*',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>QA local</title>'}))
+ await other.goto('http://127.0.0.1:4179/qa-storage')
+ const newToken='v2.'+'b'.repeat(64)
+ await other.evaluate(t=>localStorage.setItem('daily_access_token',t),newToken)
+ await expect(page.getByRole('heading',{name:'Acceso a terreno'})).toBeVisible()
+ expect(await page.evaluate(()=>localStorage.getItem('daily_access_token'))).toBe(newToken)
+ expect(req.rest).toEqual([])
+ await other.close()
+})
