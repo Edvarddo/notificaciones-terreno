@@ -1,3 +1,4 @@
+import { SOLO_LECTURA } from '../utils/soloLectura.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 const CODE_LENGTH = 6
@@ -190,7 +191,7 @@ export default function DailyCodePage({
           <div className="auth-card-header">
             <div>
               <h2>Acceso a terreno</h2>
-              <p>Selecciona tu usuario, solicita el código y escríbelo para continuar.</p>
+              <p>{SOLO_LECTURA ? "Selecciona tu usuario y utiliza el código diario existente." : "Selecciona tu usuario, solicita el código y escríbelo para continuar."}</p>
             </div>
           </div>
 
@@ -237,7 +238,7 @@ export default function DailyCodePage({
                 ) : null}
               </div>
 
-              {selectedUserId ? (
+              {selectedUserId && !SOLO_LECTURA ? (
                 <button
                   type="button"
                   className="auth-request auth-request-compact"

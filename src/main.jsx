@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './App.css'
+import { SOLO_LECTURA } from './utils/soloLectura.js'
 const App = lazy(() => import('./App.jsx'))
 const AuthGate = lazy(() => import('./components/AuthGate'))
 const MonitoreoLive = lazy(() => import('./pages/MonitoreoLive'))
@@ -35,6 +36,8 @@ const root =
 
 globalThis.__NOTIFICACIONES_APP_ROOT__ = root
 root.render(
+  <>
+  {SOLO_LECTURA && <div role="status" style={{background:"#fff3cd",color:"#654c00",padding:"8px 16px",textAlign:"center",fontSize:13}}>Desarrollo · Datos de producción · Solo consulta</div>}
   <Suspense fallback={<p role="status">Cargando…</p>}>
   {esMonitoreoPublico ? (
     <PublicMonitorApp />
@@ -47,7 +50,8 @@ root.render(
       </AuthGate>
     </ToastProvider>
   )}
-  </Suspense>,
+  </Suspense>
+  </>,
 )
 
 if (import.meta.hot) {

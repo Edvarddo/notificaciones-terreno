@@ -1,3 +1,4 @@
+import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
 import { useEffect, useRef, useState } from 'react'
@@ -192,6 +193,7 @@ function useNotificaciones({
   }
 
   const sincronizarPendientes = async () => {
+    if (SOLO_LECTURA) return
     if (!navigator.onLine || sincronizandoPendientesRef.current) return
 
     sincronizandoPendientesRef.current = true
@@ -510,6 +512,11 @@ function useNotificaciones({
     rit,
     año,
   }) => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
     setCargando(true)
     setMensaje('Procesando registro...')
@@ -775,6 +782,11 @@ function useNotificaciones({
   }
 
   const eliminarUltimoRegistro = async () => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
 
     if (!registros.length) {
@@ -814,6 +826,11 @@ function useNotificaciones({
     onSuccess,
     onBeforeError,
   }) => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
 
     const bloqueo = bloquearSiCargaFinalizada()
@@ -1091,6 +1108,11 @@ function useNotificaciones({
     codigo_lote,
     recargar = true,
   }) => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
 
     const codigoLimpio = String(codigo ?? '').trim().toUpperCase()
@@ -1138,6 +1160,11 @@ function useNotificaciones({
   }
 
   const eliminarRegistro = async (id, motivo) => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
 
     const motivoLimpio = String(motivo ?? '').trim()
@@ -1240,6 +1267,11 @@ function useNotificaciones({
   }
 
   const finalizarCarga = async () => {
+    if (SOLO_LECTURA) {
+      setErrorMsg(MENSAJE_SOLO_LECTURA)
+      showToast(MENSAJE_SOLO_LECTURA, 'warning')
+      return { ok: false, error: MENSAJE_SOLO_LECTURA }
+    }
     limpiarMensajes()
 
     const cargaId = await asegurarCargaActiva()

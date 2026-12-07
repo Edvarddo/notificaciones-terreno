@@ -1,3 +1,4 @@
+import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from "../utils/soloLectura.js"
 const FINALIZAR_CARGA_URL =
   import.meta.env.VITE_FINALIZAR_CARGA_URL ||
   'https://xshskpzrkiieyfowalxz.supabase.co/functions/v1/finalizar-carga'
@@ -11,6 +12,7 @@ async function readJsonSafe(res) {
 }
 
 export async function enviarReporteFinalizacionCarga(fecha, cargaId) {
+  if (SOLO_LECTURA) return { ok: false, error: MENSAJE_SOLO_LECTURA }
   try {
     const res = await fetch(FINALIZAR_CARGA_URL, {
       method: 'POST',

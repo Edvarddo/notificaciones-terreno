@@ -1,5 +1,7 @@
+import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from "../utils/soloLectura.js"
 const URL = import.meta.env.VITE_ADMIN_USERS_URL || `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-users`
 export async function consultarAdministracion(action = 'me', data = {}) {
+  if (SOLO_LECTURA && !['me', 'list'].includes(action)) return { ok: false, error: MENSAJE_SOLO_LECTURA }
   const token = localStorage.getItem('daily_access_token')
   if (!token) return { ok: false, error: 'La sesión no contiene un token verificable.' }
   try {

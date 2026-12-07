@@ -1,3 +1,4 @@
+import { SOLO_LECTURA } from "../utils/soloLectura.js"
 const BASE = import.meta.env.VITE_SUPABASE_URL || 'https://xshskpzrkiieyfowalxz.supabase.co'
 const VERIFY_URL = import.meta.env.VITE_VERIFY_DAILY_CODE_URL || `${BASE}/functions/v1/verify-daily-code`
 const VALIDATE_URL = import.meta.env.VITE_VALIDATE_ACCESS_SESSION_URL || `${BASE}/functions/v1/validate-access-session`
@@ -60,6 +61,7 @@ export async function validateAccessSession(overrideToken) {
   } catch (e) { return {ok:false,error:e?.message || 'Error de red'} }
 }
 export async function requestDailyCode(userId) {
+  if (SOLO_LECTURA) return { ok: false, error: "Usa el código diario existente. Este entorno no genera nuevos códigos." }
   try {const res=await fetch(REQUEST_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId})});const body=await json(res);return res.ok?body:{ok:false,error:body.error || `HTTP ${res.status}`}}
   catch(e){return {ok:false,error:e?.message || 'Error de red'}}
 }
