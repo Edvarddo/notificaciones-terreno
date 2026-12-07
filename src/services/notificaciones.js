@@ -1,3 +1,4 @@
+import { backendSeguro, mutacionSegura } from './terrenoSeguro.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
 import { leerPaginas } from '../utils/paginacion.js'
 import { supabase } from '../lib/supabase'
@@ -110,11 +111,13 @@ export async function obtenerRegistros(fechaCertificacion, cargaId = null) {
 }
 
 export async function insertarRegistro(fila) {
+  if (backendSeguro) return mutacionSegura("insertar",{filas:[fila]})
   const { error } = await supabase.from('notificaciones_terreno').insert([fila])
   if (error) throw error
 }
 
 export async function insertarLote(filas) {
+  if (backendSeguro) return mutacionSegura("insertar",{filas:filas.map(f=>({...f,codigo_lote:f.codigo_lote??null}))})
   const { error } = await supabase
     .from('notificaciones_terreno')
     .insert(
@@ -127,6 +130,7 @@ export async function insertarLote(filas) {
 }
 
 export async function eliminarRegistroPorId(id) {
+  if (backendSeguro) return mutacionSegura("eliminar",{id,motivo:"Eliminar último registro"})
   const { error } = await supabase
     .from('notificaciones_terreno')
     .delete()
@@ -148,6 +152,7 @@ export async function existeIdNotificacionEnFecha(idNotificacion, fechaCertifica
 }
 
 export async function actualizarRegistroPorId(id, cambios) {
+  if (backendSeguro) return mutacionSegura("actualizar",{id,cambios})
   const { error } = await supabase
     .from('notificaciones_terreno')
     .update(cambios)
@@ -282,6 +287,8 @@ export async function eliminarRegistroAuditado({
   if (!usuarioId) {
     throw new Error('No se pudo identificar al usuario de la sesión')
   }
+
+  if (backendSeguro) return mutacionSegura('eliminar',{id,motivo:motivoLimpio})
 
   const { data, error } = await supabase.rpc(
     'eliminar_notificacion_auditada',

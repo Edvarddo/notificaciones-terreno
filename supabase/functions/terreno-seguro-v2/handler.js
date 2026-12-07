@@ -1,0 +1,55 @@
+// Candidate only; production functions are unchanged.
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const insertFields = new Set(['id_notificacion','fecha_certificacion','hora','codigo','observacion','comentarios','es_no_urbana','geolocalizacion_fuente','latitud','longitud','codigo_lote','carga_id','rit','año'])
+const updateFields = new Set(['codigo','hora','observacion','comentarios','es_no_urbana','codigo_lote'])
+const object = v => !!v && typeof v === 'object' && !Array.isArray(v)
+const only = (obj, keys) => object(obj) && Object.keys(obj).every(k => keys.has(k))
+const idOk = id => Number.isSafeInteger(id) && id > 0
+const hasText = (v,n=4096) => typeof v === 'string' && v.trim().length>0 && v.length<=n
+
+export function validateAction(body) {
+  if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
+  const p=body.payload
+  switch(body.action){
+    case 'insertar':
+      if (!only(p,new Set(['filas'])) || !Array.isArray(p.filas) || !p.filas.length || p.filas.length>500) return null
+      if (!p.filas.every(f=>only(f,insertFields) && uuid.test(String(f.carga_id||'')) && /^\d{4}-\d{2}-\d{2}$/.test(f.fecha_certificacion||'') && /^\d{4}$/.test(f.hora||'') && hasText(f.codigo,32) && typeof f.es_no_urbana==='boolean' && typeof f.observacion==='string')) return null
+      return {action:body.action,payload:p}
+    case 'actualizar':
+      if (!only(p,new Set(['id','cambios'])) || !idOk(p.id) || !only(p.cambios,updateFields) || Object.keys(p.cambios).length!==updateFields.size || !hasText(p.cambios.codigo,32) || !/^\d{4}$/.test(p.cambios.hora||'') || typeof p.cambios.es_no_urbana!=='boolean' || typeof p.cambios.observacion!=='string' || typeof p.cambios.comentarios!=='string' || !(p.cambios.codigo_lote===null||typeof p.cambios.codigo_lote==='string')) return null
+      return {action:body.action,payload:p}
+    case 'eliminar':
+      if (!only(p,new Set(['id','motivo'])) || !idOk(p.id) || !hasText(p.motivo,1000)) return null
+      return {action:body.action,payload:{id:p.id,motivo:p.motivo.trim()}}
+    default: return null
+  }
+}
+
+export function createHandler({verifySession,execute,origins=[]}) {
+  return async request=>{
+    const origin=request.headers.get('Origin')
+    const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,content-type,apikey,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'}
+    if(origin && origins.includes(origin)) headers['Access-Control-Allow-Origin']=origin
+    const reply=(status,body)=>new Response(body===null?null:JSON.stringify(body),{status,headers})
+    if(origin && !origins.includes(origin)) return reply(403,{ok:false,error:'Origen no permitido'})
+    if(request.method==='OPTIONS') return reply(204,null)
+    if(request.method!=='POST') return reply(405,{ok:false,error:'Método no permitido'})
+    const bearer=request.headers.get('Authorization')||''
+    if(!/^Bearer [^\s]{1,4096}$/i.test(bearer)) return reply(401,{ok:false,error:'Sesión requerida'})
+    let session
+    try { session=await verifySession(bearer) } catch { return reply(503,{ok:false,error:'No se pudo validar la sesión'}) }
+    if(!session?.ok || !uuid.test(String(session.user_id||'')) || !Number.isFinite(Date.parse(session.session_expires_at)) || Date.parse(session.session_expires_at)<=Date.now()) return reply(401,{ok:false,error:'Sesión inválida o expirada'})
+    if(!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return reply(415,{ok:false,error:'Formato no permitido'})
+    let command
+    try { const raw=await request.text(); if(raw.length>1_000_000)return reply(413,{ok:false,error:'Solicitud demasiado grande'});command=validateAction(JSON.parse(raw)) } catch {return reply(400,{ok:false,error:'Solicitud inválida'})}
+    if(!command)return reply(400,{ok:false,error:'Operación o campos inválidos'})
+    try {
+      const {data,error}=await execute(session.user_id,command.action,command.payload)
+      if(error){
+        const status=error.code==='42501'?403:error.code==='P0002'?404:error.code==='23505'?409:error.code==='22023'?400:500
+        return reply(status,{ok:false,error:status===403?'Operación no autorizada':status===404?'Registro o carga no disponible':status===409?'Registro duplicado':status===400?'Datos inválidos':'No se pudo completar la operación',code:status===500?'INTERNAL':error.code})
+      }
+      return reply(200,{ok:true,data})
+    } catch { return reply(503,{ok:false,error:'Servicio no disponible'}) }
+  }
+}

@@ -1,7 +1,7 @@
 name: Regresión y compilación
 on:
   push:
-    branches: [optimizacion-conservadora]
+    branches: [optimizacion-conservadora, seguridad-backend]
   pull_request:
     branches: [main]
 permissions:
