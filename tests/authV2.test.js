@@ -1,3 +1,4 @@
+import {verificarIngreso,firmarIngreso} from '../supabase/functions/_shared/ingreso-otp-v2.js'
 import {observarV2} from '../supabase/functions/_shared/observabilidad-v2.js'
 import {hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP} from '../supabase/functions/_shared/otp-v2.js'
 import {crearTokenV2,hashTokenV2} from '../supabase/functions/_shared/sesion-v2.js'
@@ -9,11 +10,11 @@ import { runInNewContext } from 'node:vm'
 import { createAccessGuard } from '../supabase/functions/_shared/limitar-acceso-v2.js'
 const A='10000000-0000-4000-8000-000000000001',origin='https://test.invalid'
 const config={SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake-service-key',DAILY_CODE_SIGNING_SECRET:'fake-signing-secret-for-test',RESEND_API_KEY:'fake-resend-key',ACCESS_CODE_FROM_EMAIL:'sender@example.invalid',TERRENO_V2_ALLOWED_ORIGINS:origin}
-async function load(slug,db,send){
+async function load(slug,db,send,extra={}){
  const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
  const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
  let handler
- runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,observarV2,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ runInNewContext(js,{Deno:{env:{get:k=>({...config,...extra})[k]},serve:f=>{handler=f}},createClient:()=>db,observarV2,verificarIngreso,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
  assert.equal(typeof handler,'function')
  return handler
 }
@@ -79,4 +80,21 @@ test('OTP rechaza cuerpo excesivo, tipos y JSON incorrecto antes de consultas',a
   assert.equal((await h(req({userId:42,code:42}))).status,400)
  }
  assert.equal(calls,0)
+})
+
+test('OTP en modo ingreso confiable rechaza llamadas directas y firmas alteradas',async()=>{
+ const secret='qa-secret-32-characters-only-for-testing',slug='request-daily-code-v2',body={userId:A}
+ const calls=[]
+ const db={rpc:async(name,args)=>{calls.push(args);return {data:{allowed:false,retry_after:120}}}}
+ const handler=await load(slug,db,async()=>{}, {TERRENO_TRUSTED_INGRESS:'true',TERRENO_INGRESS_SECRET:secret})
+ const signed=await firmarIngreso(secret,'203.0.113.8',slug,body)
+ const send=(b,h)=>handler(new Request(origin+'/api',{method:'POST',headers:{'Content-Type':'application/json',...h},body:JSON.stringify(b)}))
+ assert.equal((await send(body,{'CF-Connecting-IP':'203.0.113.8'})).status,403)
+ assert.equal((await send({userId:'20000000-0000-4000-8000-000000000002'},signed)).status,403)
+ assert.equal(calls.length,0)
+ assert.equal((await send(body,signed)).status,429)
+ assert.equal(calls[0].p_ip_hash,signed['X-Terreno-Bucket'])
+ assert.ok(!JSON.stringify(calls).includes('203.0.113.8'))
+ const expired=await firmarIngreso(secret,'203.0.113.8',slug,body,Date.now()-120000)
+ assert.equal((await send(body,expired)).status,403)
 })

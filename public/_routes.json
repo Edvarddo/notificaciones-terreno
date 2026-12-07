@@ -1,1 +1,1 @@
-{"version":1,"include":["/api/preview-auth/*"],"exclude":[]}
+{"version":1,"include":["/api/preview-auth/*","/api/secure-auth/*"],"exclude":[]}

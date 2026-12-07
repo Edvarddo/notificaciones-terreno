@@ -169,7 +169,7 @@ const formatPromedioPorMinuto = (total: unknown, inicio?: string | null, fin?: s
 }
 
 
-const crearFechaHoraDesdeHoraRegistro = (fecha: string, hora: string) => {
+export const crearFechaHoraDesdeHoraRegistro = (fecha: string, hora: string) => {
   const horaLimpia = String(hora || '').trim()
   if (!/^\d{4}$/.test(horaLimpia)) return null
 
@@ -180,7 +180,16 @@ const crearFechaHoraDesdeHoraRegistro = (fecha: string, hora: string) => {
 
   if (horas < 0 || horas > 23 || minutos < 0 || minutos > 59) return null
 
-  return new Date(`${fecha}T${hh}:${mm}:00-04:00`).toISOString()
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha))return null
+  const target=fecha+' '+hh+':'+mm
+  const utc=Date.parse(fecha+'T'+hh+':'+mm+':00Z')
+  if(!Number.isFinite(utc))return null
+  const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  for(const offset of [3,4,5]){
+   const candidate=new Date(utc+offset*3600000)
+   if(fmt.format(candidate)===target)return candidate.toISOString()
+  }
+  return null
 }
 
 const obtenerRangoTerreno = (registros: RegistroTerreno[], fecha: string) => {

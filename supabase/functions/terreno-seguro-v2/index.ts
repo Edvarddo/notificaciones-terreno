@@ -1,8 +1,8 @@
 import { observarV2 } from '../_shared/observabilidad-v2.js'
 import { verificarSesionV2 } from '../_shared/sesion-v2.js'
-// Use the browser build: workbook generation requires no filesystem or OS permissions.
-// @ts-types="npm:exceljs@4.4.0"
-import Workbook from 'npm:exceljs@4.4.0/lib/doc/workbook.js'
+import {zipSync,strToU8} from 'npm:fflate@0.8.3'
+import {crearClaseWorkbook} from '../_shared/xlsx-export-v2.js'
+const Workbook=crearClaseWorkbook(zipSync,strToU8)
 import { renderReporteV2 } from '../_shared/render-reporte-v2.ts'
 import { createReportProcessor } from '../_shared/procesar-reporte-v2.js'
 import { createResendSender } from '../_shared/resend-v2.js'

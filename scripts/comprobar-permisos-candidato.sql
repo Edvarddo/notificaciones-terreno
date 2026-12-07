@@ -23,6 +23,6 @@ begin
   end loop;
  end loop;
  -- A positive check prevents an empty or partial schema from passing the assertions.
- select count(*) into n from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='public' and c.relkind='r' and c.relname in ('notificaciones_terreno','cargas_terreno','users','daily_access_codes','auditoria_acciones','terreno_auditoria_v2','terreno_admin_auditoria_v2','terreno_reportes_v2','terreno_sesiones_v2','terreno_limites_acceso_v2','terreno_limites_global_v2','terreno_offline_recibos_v2');
- if n<>12 then raise exception 'Esquema candidato incompleto: %/12',n; end if;
+ select count(*) into n from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='public' and c.relkind='r' and c.relname in ('notificaciones_terreno','cargas_terreno','users','daily_access_codes','auditoria_acciones','terreno_auditoria_v2','terreno_admin_auditoria_v2','terreno_reportes_v2','terreno_sesiones_v2','terreno_limites_acceso_v2','terreno_limites_global_v2','terreno_limites_ip_v2','terreno_offline_recibos_v2');
+ if n<>13 then raise exception 'Esquema candidato incompleto: %/13',n; end if;
 end $$;

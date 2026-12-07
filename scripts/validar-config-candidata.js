@@ -25,6 +25,10 @@ export function validarConfigCandidata(env){
  if(!publicKey&&!(key==='test-key-not-for-production'&&(loopback||base.hostname.endsWith('.invalid'))))fail('VITE_SUPABASE_KEY')
  for(const [variable,slug] of Object.entries(endpoints)){
   const value=env[variable]
+  if(env.VITE_TERRENO_TRUSTED_INGRESS==='true'&&['VITE_REQUEST_DAILY_CODE_URL','VITE_VERIFY_DAILY_CODE_URL'].includes(variable)){
+   if(value!=='/api/secure-auth/'+slug)fail(variable)
+   continue
+  }
   if(!value){if(['VITE_TERRENO_SECURE_URL','VITE_ACCESS_USERS_URL'].includes(variable))fail(variable);continue}
   let url
   try{url=new URL(value)}catch{fail(variable)}

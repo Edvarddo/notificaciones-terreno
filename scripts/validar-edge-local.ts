@@ -1,8 +1,10 @@
+import {firmarIngreso} from '../supabase/functions/_shared/ingreso-otp-v2.js'
 // Actual Deno runtime + real PostgREST + native PostgreSQL, with loopback only.
 // The runner supplies a temporary local JWT and intercepts all external email requests.
 const restPort=Number(Deno.args[0])
 const serviceJWT=Deno.env.get('QA_SERVICE_JWT')||''
 const qaOrigin='https://qa.invalid'
+const ingressSecret='qa-ingress-secret-only-for-synthetic-tests'
 if(!Number.isInteger(restPort)||restPort<1024||restPort>65535||!serviceJWT)throw Error('Configuración QA inválida')
 const nativeFetch=globalThis.fetch.bind(globalThis)
 const mails:any[]=[]
@@ -38,7 +40,7 @@ const base='http://127.0.0.1:'+(server.addr as Deno.NetAddr).port
 for(const [key,value] of Object.entries({
  SUPABASE_URL:base,SUPABASE_SERVICE_ROLE_KEY:serviceJWT,DAILY_CODE_SIGNING_SECRET:'qa-secret-only-not-production',
  ACCESS_CODE_FROM_EMAIL:'qa-sender@example.invalid',ACCESS_CODE_RECIPIENT_EMAILS:'qa-recipient@example.invalid',
- RESEND_API_KEY:'qa-resend-not-real',TERRENO_V2_ALLOWED_ORIGINS:qaOrigin,ACCESS_SESSION_HOURS:'4'
+ RESEND_API_KEY:'qa-resend-not-real',TERRENO_V2_ALLOWED_ORIGINS:qaOrigin,ACCESS_SESSION_HOURS:'4',TERRENO_TRUSTED_INGRESS:'true',TERRENO_INGRESS_SECRET:ingressSecret
 }))Deno.env.set(key,value)
 try{
  for(const slug of ['request-daily-code-v2','verify-daily-code-v2','validate-access-session-v2','get-access-users-v2','admin-users-v2','terreno-seguro-v2']){
@@ -52,12 +54,15 @@ try{
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
  const check=(value:any,msg:string)=>{if(!value)throw Error(msg)}
  async function call(slug:string,body:any=null,token='',status=200,origin=qaOrigin){
-  const response=await fetch(base+'/functions/v1/'+slug,{method:body===null?'GET':'POST',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body!==null?{body:JSON.stringify(body)}:{})})
+  const ingress=['request-daily-code-v2','verify-daily-code-v2'].includes(slug)?await firmarIngreso(ingressSecret,'203.0.113.8',slug,body):{}
+  const response=await fetch(base+'/functions/v1/'+slug,{method:body===null?'GET':'POST',headers:{Origin:origin,'Content-Type':'application/json',...ingress,...(token?{Authorization:'Bearer '+token}:{})},...(body!==null?{body:JSON.stringify(body)}:{})})
   if(!/^[a-f0-9-]{36}$/.test(response.headers.get('X-Request-Id')||''))throw Error('Falta correlación de solicitud')
   const json=await response.json()
   if(response.status!==status)throw Error(slug+': HTTP '+response.status+' esperado '+status+' '+JSON.stringify({error:json.error,code:json.code}))
   return json
  }
+ const directOtp=await fetch(base+'/functions/v1/request-daily-code-v2',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':'203.0.113.8'},body:JSON.stringify({userId:A})})
+ check(directOtp.status===403,'OTP directo elude ingreso confiable')
  const list=await call('get-access-users-v2')
  check(list.users.length===2&&list.users.every((u:any)=>Object.keys(u).sort().join(',')==='id,initials'),'selector no mínimo')
  async function login(user:string){
@@ -131,7 +136,7 @@ try{
  await call('admin-users-v2',{action:'set_active',id:A,active:false},tb)
  await call('request-daily-code-v2',{userId:A},'',429)
  await call('get-access-users-v2',null,'',403,'https://unexpected.invalid')
- console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP, permisos, admin, registro, lote atómico, edición, eliminación, replay, recuperación, cierre, XLSX, revocación, diagnóstico y auditoría paginada. 3 correos simulados; cero red externa.')
+ console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP con ingreso firmado, permisos, admin, registro, lote atómico, edición, eliminación, replay, recuperación, cierre, XLSX, revocación, diagnóstico y auditoría paginada. 3 correos simulados; cero red externa.')
 }finally{
  ;(Deno as any).serve=nativeServe
  await server.shutdown()

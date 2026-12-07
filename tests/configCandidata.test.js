@@ -22,3 +22,9 @@ test('proxy legado bloqueado cuando candidato v2 está habilitado',async()=>{
  const r=await onRequest({request:new Request('https://qa.invalid/api/preview-auth/request-daily-code',{method:'POST'}),params:{action:'request-daily-code'},env:{VITE_TERRENO_SECURE_API:'true',PREVIEW_AUTH_PROXY:'true'}})
  assert.equal(r.status,404)
 })
+
+test('modo de ingreso de confianza obliga a pasar ambos endpoints OTP por el proxy nuevo',()=>{
+ const trusted={...env,VITE_TERRENO_TRUSTED_INGRESS:'true',VITE_REQUEST_DAILY_CODE_URL:'/api/secure-auth/request-daily-code-v2',VITE_VERIFY_DAILY_CODE_URL:'/api/secure-auth/verify-daily-code-v2'}
+ assert.doesNotThrow(()=>validarConfigCandidata(trusted))
+ assert.throws(()=>validarConfigCandidata({...trusted,VITE_VERIFY_DAILY_CODE_URL:base+'/functions/v1/verify-daily-code-v2'}))
+})

@@ -16,6 +16,7 @@ begin
    'sesiones_activas',(select count(*) from public.terreno_sesiones_v2 s join public.users u on u.id=s.user_id where s.revocada_en is null and s.expira_en>v_now and u.active),
    'cargas_activas',(select count(*) from public.cargas_terreno where estado='activa'),
    'reportes_pendientes',(select count(*) from public.terreno_reportes_v2 where estado='pendiente'),
+   'reportes_pendientes_antiguos',(select count(*) from public.terreno_reportes_v2 where estado='pendiente' and creado_en<v_now-interval '10 minutes'),
    'reportes_en_revision',(select count(*) from public.terreno_reportes_v2 where estado='revision' or (estado='enviando' and iniciado_en<v_now-interval '10 minutes')),
    'reportes_en_proceso',(select count(*) from public.terreno_reportes_v2 where estado='enviando' and iniciado_en>=v_now-interval '10 minutes'),
    'reportes_aceptados_24h',(select count(*) from public.terreno_reportes_v2 where estado='enviado' and enviado_en>=v_now-interval '24 hours'),

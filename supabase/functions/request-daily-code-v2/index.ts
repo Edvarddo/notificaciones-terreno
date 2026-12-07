@@ -1,3 +1,4 @@
+import {verificarIngreso} from '../_shared/ingreso-otp-v2.js'
 import { observarV2 } from '../_shared/observabilidad-v2.js'
 import { hashCodigoV2, codigoAleatorioV2, leerSolicitudOTP } from '../_shared/otp-v2.js'
 import { createAccessGuard } from '../_shared/limitar-acceso-v2.js'
@@ -14,12 +15,12 @@ const ACCESS_CODE_FROM_EMAIL =
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
 const accessGuard = createAccessGuard({
-  consume: (usuario: string, operacion: string) => supabase.rpc('terreno_limitar_acceso_v2', {
-    p_usuario: usuario, p_operacion: operacion,
+  consume: (usuario: string, operacion: string, bucket: string|null) => supabase.rpc('terreno_limitar_acceso_v2', {
+    p_usuario: usuario, p_operacion: operacion, ...(bucket?{p_ip_hash:bucket}:{}),
   }),
 })
-async function limitResponse(userId: string, operation: string, headers: Record<string,string>) {
-  const result = await accessGuard(userId, operation)
+async function limitResponse(userId: string, operation: string, headers: Record<string,string>, bucket:string|null) {
+  const result = await accessGuard(userId, operation,bucket)
   if (result.allowed) return null
   return new Response(JSON.stringify({ok:false,error:result.status===429?'Demasiados intentos. Vuelve a intentarlo más tarde.':result.status===400?'Solicitud inválida':'Servicio de acceso no disponible'}),{
     status:result.status,headers:{...headers,'Content-Type':'application/json','Cache-Control':'no-store',...(result.retryAfter?{'Retry-After':String(result.retryAfter)}:{})}
@@ -316,9 +317,12 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
     const parsed=await leerSolicitudOTP(req)
     if(parsed.status!==200)return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:parsed.status,headers:{...corsHeaders,'Content-Type':'application/json'}})
     const body=parsed.body
+    const ingreso=await verificarIngreso(req,{required:Deno.env.get('TERRENO_TRUSTED_INGRESS')==='true',secret:Deno.env.get('TERRENO_INGRESS_SECRET'),slug:'request-daily-code-v2',body})
+    if(!ingreso.ok)return new Response(JSON.stringify({ok:false,error:'Ingreso no autorizado'}),{status:ingreso.status,headers:{...corsHeaders,'Content-Type':'application/json'}})
+
     if(Object.keys(body).some(k=>k!=='userId')||typeof body.userId!=='string')return new Response(JSON.stringify({ok:false,error:'Solicitud inválida'}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}})
     const userId=body.userId.toLowerCase()
-    const limited=await limitResponse(String(userId || ''),'solicitar',corsHeaders)
+    const limited=await limitResponse(String(userId || ''),'solicitar',corsHeaders,ingreso.bucket)
     if(limited) return limited
 
     const { data: user, error: userError } = await supabase

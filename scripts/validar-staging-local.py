@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
      if ready:break
     except Exception:time.sleep(0.1)
    if not ready:raise RuntimeError('PostgREST no disponible: '+(t/'rest.log').read_text()[-1500:])
-   result=subprocess.run([deno,'run','--cached-only','--allow-net=127.0.0.1','--allow-env','--allow-read='+str(ROOT)+','+str(pathlib.Path.home()/'Library/Caches/deno'),str(ROOT/'scripts/validar-edge-local.ts'),str(port)],env={**env,'QA_SERVICE_JWT':jwt},capture_output=True,text=True,timeout=90,cwd=ROOT)
+   result=subprocess.run([deno,'run','--cached-only','--no-config','--node-modules-dir=none','--lock='+str(ROOT/'deno.lock'),'--frozen-lockfile','--allow-net=127.0.0.1','--allow-env','--allow-read='+str(ROOT)+','+str(pathlib.Path.home()/'Library/Caches/deno'),str(ROOT/'scripts/validar-edge-local.ts'),str(port)],env={**env,'QA_SERVICE_JWT':jwt},capture_output=True,text=True,timeout=90,cwd=ROOT)
    if result.returncode:raise RuntimeError('Deno QA: '+result.stderr[:5000])
    print(result.stdout.strip())
    assert sql('select count(*) from public.notificaciones_terreno')=='3'

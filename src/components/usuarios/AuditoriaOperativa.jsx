@@ -1,3 +1,4 @@
+import {evaluarAlertasOperativas} from '../../utils/alertasOperativas.js'
 import {useEffect,useRef,useState} from 'react'
 import {consultarAdministracion} from '../../services/usuariosService'
 const fechaChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
@@ -8,7 +9,8 @@ export default function AuditoriaOperativa(){
  const [filtro,setFiltro]=useState(()=>({inicio:fechaChile(),fin:fechaChile(),tipo:'registros'}))
  const [aplicado,setAplicado]=useState(filtro),[datos,setDatos]=useState([]),[cursor,setCursor]=useState(null),[diag,setDiag]=useState(null)
  const [error,setError]=useState(''),[diagError,setDiagError]=useState(''),[busy,setBusy]=useState(false),[diagBusy,setDiagBusy]=useState(false)
- const seq=useRef(0),ds=useRef(0)
+ const seq=useRef(0),ds=useRef(0),diagEnCurso=useRef(false)
+ const alertas=evaluarAlertasOperativas(diag)
  const errorTexto=r=>[r.error||'No se pudo consultar',r.requestId?'Referencia: '+r.requestId:null].filter(Boolean).join(' · ')
  async function cargar(f,antes=null){
   const id=++seq.current;setBusy(true);setError('')
@@ -20,19 +22,28 @@ export default function AuditoriaOperativa(){
   setBusy(false)
  }
  async function diagnostico(){
+  if(diagEnCurso.current)return
+  diagEnCurso.current=true
   const id=++ds.current;setDiagBusy(true);setDiagError('')
   const r=await consultarAdministracion('diagnostico')
+  diagEnCurso.current=false
   if(id!==ds.current)return
   if(r.ok&&r.diagnostico)setDiag(r.diagnostico);else{setDiag(null);setDiagError(errorTexto(r))}
   setDiagBusy(false)
  }
- useEffect(()=>{void cargar(filtro);void diagnostico();return()=>{seq.current++;ds.current++}},[])
+ useEffect(()=>{
+  void cargar(filtro);void diagnostico()
+  const refresh=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void diagnostico()}
+  const interval=setInterval(refresh,60000)
+  window.addEventListener('focus',refresh);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh)
+  return()=>{clearInterval(interval);window.removeEventListener('focus',refresh);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);seq.current++;ds.current++;diagEnCurso.current=false}
+ },[])
  return <>
   <section className="usuarios-panel auditoria-panel">
-   <div className="auditoria-cabecera"><div><h3>Estado operativo</h3><p>Contadores de la base de datos. No es una prueba de disponibilidad del proveedor de correo.</p></div><button className="usuarios-actualizar" disabled={diagBusy} onClick={diagnostico}>Actualizar estado</button></div>
+   <div className="auditoria-cabecera"><div><h3>Estado operativo</h3><p>Contadores actualizados cada minuto mientras esta pestaña está visible. No comprueba la disponibilidad del proveedor de correo.</p></div><button className="usuarios-actualizar" disabled={diagBusy} onClick={diagnostico}>Actualizar estado</button></div>
    {diagError&&<p role="alert" className="usuarios-error">{diagError}</p>}
    {diagBusy&&<p role="status">Consultando estado…</p>}
-   {diag&&<><div className="auditoria-metricas">{metrics.map(([k,label])=><div key={k}><span>{label}</span><strong>{diag[k]??'—'}</strong></div>)}</div><p>Bloqueos globales activos: {diag.bloqueos_globales?.length?diag.bloqueos_globales.join(', '):'Ninguno'}. Consulta: {fechaHora(diag.consultado_en)}</p></>}
+   {diag&&<>{alertas.length>0?<aside role="status" className="auditoria-alertas"><strong>Alertas operativas</strong>{alertas.map(a=><p key={a.id}>{a.nivel==='alta'?'Atención: ':'Aviso: '}{a.texto}</p>)}</aside>:<p role="status">Sin alertas según los indicadores consultados.</p>}<div className="auditoria-metricas">{metrics.map(([k,label])=><div key={k}><span>{label}</span><strong>{diag[k]??'—'}</strong></div>)}</div><p>Bloqueos globales activos: {diag.bloqueos_globales?.length?diag.bloqueos_globales.join(', '):'Ninguno'}. Consulta: {fechaHora(diag.consultado_en)}</p></>}
   </section>
   <section className="usuarios-panel auditoria-panel">
    <h3>Auditoría de operaciones</h3><p>Eventos de seguridad v2. Se muestran campos modificados, no valores de registros ni datos personales de terceros.</p>

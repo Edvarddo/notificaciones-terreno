@@ -209,6 +209,8 @@ test('administrador consulta diagnóstico, auditoría y cursor sin REST público
  await page.getByRole('button',{name:'Gestión de usuarios'}).click()
  await page.getByRole('button',{name:'Auditoría y diagnóstico'}).click()
  await expect(page.getByRole('heading',{name:'Estado operativo'})).toBeVisible()
+ await expect(page.getByText('Alertas operativas',{exact:true})).toBeVisible()
+ await expect(page.getByText('Atención: Hay reportes que requieren conciliación antes de cualquier reenvío.')).toBeVisible()
  await expect(page.getByText('Registro modificado',{exact:true})).toBeVisible()
  await expect(page.getByText('codigo',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Cargar más eventos'}).click()
