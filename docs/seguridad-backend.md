@@ -18,3 +18,13 @@ La aplicación utiliza tokens diarios propios, no JWT de Supabase Auth. La API c
 6. Verificar asesores de Supabase y pruebas de acceso directo anónimo tras el corte.
 
 Hasta el corte final el riesgo de las políticas públicas EXISTENTES sigue presente; estas piezas no constituyen una corrección de producción.
+
+
+## Fase 2: cargas y protección de acceso (candidatos aislados)
+- Creación de carga derivada de sesión, con unicidad por usuario/fecha.
+- Cierre transaccional y snapshot de todos los registros de la carga. Una sola fila de outbox por cierre, reserva única, resultado ligado al intento. Si el proveedor no confirma, revisión manual: no prometer exactamente una entrega de correo. Un worker interrumpido queda en estado enviando y requiere conciliación; se añadió el procesador inyectable con clave de idempotencia estable y pruebas de resultado ambiguo; falta conectar el renderer real, Resend y la ejecución/reconciliación del worker. No se conecta aún el botón de cierre al candidato, para evitar indicar que se envió correo sin enviarlo. No activar el flag del frontend hasta completar el flujo de cierre.
+- Limitador SQL atómico por usuario y operación: propuesta 1 solicitud/2 minutos y 5 verificaciones/15 minutos, con respuesta 429 y tiempo restante. Consume intentos antes de validar; ventana se reinicia al expirar. El guard está probado, pero todavía debe integrarse DENTRO de las funciones de acceso durante el corte; un wrapper público no protege si las rutas anteriores permanecen abiertas. Falta defensa por IP/global, recuperación ante bloqueo intencional y política de consumo/revocación de códigos.
+- Pruebas sobre PGlite con tablas ficticias; no se han enviado correos ni cambiado Supabase. Falta validación de concurrencia real de múltiples conexiones y reglas históricas.
+
+- Se propusieron cinco índices en indices_v2.sql (incluyendo las tres claves foráneas observadas). No se han creado: validar planes y carga de escritura en una copia aislada. CREATE INDEX CONCURRENTLY requiere ejecución fuera de una transacción; no ejecutar automáticamente.
+- El procesador de reportes se probó sin red ni correos: reserva única, respuesta válida, timeout, falta de ID del proveedor y fallo al registrar resultado. No existe garantía absoluta de entrega única si un proveedor acepta un mensaje y se pierde la respuesta; se exige conciliación antes de reintentar.

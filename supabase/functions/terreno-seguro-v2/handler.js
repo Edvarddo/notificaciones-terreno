@@ -7,10 +7,18 @@ const only = (obj, keys) => object(obj) && Object.keys(obj).every(k => keys.has(
 const idOk = id => Number.isSafeInteger(id) && id > 0
 const hasText = (v,n=4096) => typeof v === 'string' && v.trim().length>0 && v.length<=n
 
+const fechaOk = v => typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v
+
 export function validateAction(body) {
   if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
   const p=body.payload
   switch(body.action){
+    case 'crear_carga':
+      if (!only(p,new Set(['fecha'])) || !fechaOk(p.fecha)) return null
+      return {action:body.action,payload:p}
+    case 'cerrar_carga':
+      if (!only(p,new Set(['fecha','carga_id'])) || !fechaOk(p.fecha) || !uuid.test(String(p.carga_id||''))) return null
+      return {action:body.action,payload:p}
     case 'insertar':
       if (!only(p,new Set(['filas'])) || !Array.isArray(p.filas) || !p.filas.length || p.filas.length>500) return null
       if (!p.filas.every(f=>only(f,insertFields) && uuid.test(String(f.carga_id||'')) && /^\d{4}-\d{2}-\d{2}$/.test(f.fecha_certificacion||'') && /^\d{4}$/.test(f.hora||'') && hasText(f.codigo,32) && typeof f.es_no_urbana==='boolean' && typeof f.observacion==='string')) return null

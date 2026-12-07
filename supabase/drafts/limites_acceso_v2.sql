@@ -1,0 +1,37 @@
+-- BORRADOR NO APLICADO. Limita solicitudes e intentos de verificación atómicamente.
+begin;
+create table public.terreno_limites_acceso_v2 (
+ usuario_id uuid not null references public.users(id),
+ operacion text not null check(operacion in ('solicitar','verificar')),
+ inicio timestamptz not null,
+ intentos integer not null check(intentos>0),
+ primary key(usuario_id,operacion)
+);
+alter table public.terreno_limites_acceso_v2 enable row level security;
+revoke all on public.terreno_limites_acceso_v2 from public,anon,authenticated;
+grant select,insert,update,delete on public.terreno_limites_acceso_v2 to service_role;
+create function public.terreno_limitar_acceso_v2(p_usuario uuid,p_operacion text)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare
+ v_max integer; v_ventana interval; v_inicio timestamptz; v_n integer; v_now timestamptz;
+begin
+ if p_operacion='solicitar' then v_max:=1; v_ventana:=interval '2 minutes';
+ elsif p_operacion='verificar' then v_max:=5; v_ventana:=interval '15 minutes';
+ else raise exception 'Operación inválida' using errcode='22023'; end if;
+ -- Do not allocate rate-limit rows for arbitrary IDs; no public privileges.
+ if not exists(select 1 from public.users where id=p_usuario and active=true) then
+   return jsonb_build_object('allowed',false,'retry_after',120);
+ end if;
+ v_now:=clock_timestamp();
+ insert into public.terreno_limites_acceso_v2 as l(usuario_id,operacion,inicio,intentos)
+ values(p_usuario,p_operacion,v_now,1)
+ on conflict(usuario_id,operacion) do update
+ set inicio=case when l.inicio+v_ventana<=clock_timestamp() then clock_timestamp() else l.inicio end,
+ intentos=case when l.inicio+v_ventana<=clock_timestamp() then 1 else least(l.intentos+1,v_max+1) end
+ returning inicio,intentos into v_inicio,v_n;
+ return jsonb_build_object('allowed',v_n<=v_max,'retry_after',
+ case when v_n<=v_max then 0 else greatest(1,ceil(extract(epoch from(v_inicio+v_ventana-clock_timestamp())))::int) end);
+end $$;
+revoke all on function public.terreno_limitar_acceso_v2(uuid,text) from public,anon,authenticated;
+grant execute on function public.terreno_limitar_acceso_v2(uuid,text) to service_role;
+commit;

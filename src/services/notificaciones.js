@@ -41,6 +41,7 @@ export async function obtenerUltimaCargaFinalizada(fechaCertificacion) {
 }
 
 export async function crearCargaActiva(fechaCertificacion, userId) {
+  if (backendSeguro) return mutacionSegura("crear_carga",{fecha:fechaCertificacion})
   const res = await supabase.functions.invoke('finalizar-carga', {
     body: JSON.stringify({
       action: 'crear_carga',
