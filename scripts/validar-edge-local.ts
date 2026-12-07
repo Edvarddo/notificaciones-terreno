@@ -53,6 +53,7 @@ try{
  const check=(value:any,msg:string)=>{if(!value)throw Error(msg)}
  async function call(slug:string,body:any=null,token='',status=200,origin=qaOrigin){
   const response=await fetch(base+'/functions/v1/'+slug,{method:body===null?'GET':'POST',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body!==null?{body:JSON.stringify(body)}:{})})
+  if(!/^[a-f0-9-]{36}$/.test(response.headers.get('X-Request-Id')||''))throw Error('Falta correlación de solicitud')
   const json=await response.json()
   if(response.status!==status)throw Error(slug+': HTTP '+response.status+' esperado '+status+' '+JSON.stringify({error:json.error,code:json.code}))
   return json
@@ -114,6 +115,15 @@ try{
  check(mails.length===3&&mails.at(-1).attachments?.[0]?.filename.endsWith('.xlsx'),'adjunto XLSX faltante')
  const reportAgain=await rpc('cerrar_carga',{fecha:date,carga_id:load.id})
  check(reportAgain.estado==='enviado'&&mails.length===3,'correo duplicado')
+ const diag=await call('admin-users-v2',{action:'diagnostico'},tb)
+ check(diag.diagnostico.reportes_aceptados_24h===1,'diagnóstico no refleja reporte')
+ await call('admin-users-v2',{action:'diagnostico'},ta,403)
+ const filter={action:'auditoria',inicio:date,fin:date,tipo:'registros',limit:2}
+ const page=await call('admin-users-v2',filter,tb)
+ check(page.eventos.length===2&&page.siguiente!=null,'paginación auditoría incorrecta')
+ const next=await call('admin-users-v2',{...filter,antes_id:page.siguiente},tb)
+ check(next.eventos.length===2&&next.eventos.every((r:any)=>r.id<page.siguiente),'cursor auditoría incorrecto')
+ await call('admin-users-v2',filter,ta,403)
  const direct=await fetch(base+'/rest/v1/notificaciones_terreno?select=id')
  check(!direct.ok,'REST anónimo expuesto')
  await call('validate-access-session-v2',{action:'logout'},ta)
@@ -121,7 +131,7 @@ try{
  await call('admin-users-v2',{action:'set_active',id:A,active:false},tb)
  await call('request-daily-code-v2',{userId:A},'',429)
  await call('get-access-users-v2',null,'',403,'https://unexpected.invalid')
- console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP, permisos, admin, registro, lote atómico, edición, eliminación, replay, recuperación, cierre, XLSX, revocación. 3 correos simulados; cero red externa.')
+ console.log('PASS: 6 handlers reales Deno / HTTP / Supabase JS / PostgREST / PostgreSQL; acceso OTP, permisos, admin, registro, lote atómico, edición, eliminación, replay, recuperación, cierre, XLSX, revocación, diagnóstico y auditoría paginada. 3 correos simulados; cero red externa.')
 }finally{
  ;(Deno as any).serve=nativeServe
  await server.shutdown()

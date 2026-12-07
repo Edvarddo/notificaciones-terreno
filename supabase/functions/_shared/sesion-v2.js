@@ -63,9 +63,9 @@ export function createAdminHandler({db,origins=/** @type {string[]} */ ([])}){
    try{body=JSON.parse(raw)}catch{return reply(400,{ok:false,error:'Solicitud inválida'})}
    if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{ok:false,error:'Solicitud inválida'})
    const {action='me',...payload}=body
-   const allowed={me:[],list:[],create:['initials','email'],set_active:['id','active'],set_role:['id','role']}
+   const allowed={me:[],list:[],create:['initials','email'],set_active:['id','active'],set_role:['id','role'],diagnostico:[],auditoria:['inicio','fin','tipo','limit','antes_id']}
    if(!Object.hasOwn(allowed,action)||Object.keys(payload).some(k=>!allowed[action].includes(k)))return reply(400,{ok:false,error:'Acción inválida'})
-   const {data,error}=await db.rpc('terreno_admin_v2',{p_actor:session.user_id,p_action:action,p_payload:payload})
+   const {data,error}=await db.rpc(['diagnostico','auditoria'].includes(action)?'terreno_diagnostico_v2':'terreno_admin_v2',{p_actor:session.user_id,p_action:action,p_payload:payload})
    if(error){const status=error.code==='42501'?403:error.code==='23505'?409:error.code==='P0002'?404:['22023','22P02','22001'].includes(error.code)?400:500;return reply(status,{ok:false,error:status===403?'Acceso no autorizado':status===409?'Usuario duplicado':status===400?'Datos inválidos':'No se pudo completar la operación'})}
    return reply(200,data)
   }catch{return reply(503,{ok:false,error:'Servicio no disponible'})}

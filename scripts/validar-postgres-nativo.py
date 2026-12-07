@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-pg17-') as temp:
   started=True
   assert scalar('show server_version').startswith('17.')
   file('tests/fixtures/esquema-publico.sql')
-  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2']:
+  for name in ['auditoria_consultas_v2','terreno_mutacion_v2','cargas_seguras_v2','limites_acceso_v2','offline_seguro_v2','sesiones_admin_v2','retencion_seguridad_v2','observabilidad_v2']:
    file('supabase/drafts/'+name+'.sql')
   sql("insert into public.users(id,initials,email,role) values ('"+A+"','QA','qa@example.invalid','user'),('"+B+"','AD1','admin1@example.invalid','admin'),('"+C+"','AD2','admin2@example.invalid','admin')")
   def load():return json.loads(rpc('terreno_carga_v2',A,'crear_carga',{'fecha':DATE}).stdout)

@@ -1,3 +1,4 @@
+import { observarV2 } from '../_shared/observabilidad-v2.js'
 import { hashCodigoV2, codigoAleatorioV2, leerSolicitudOTP } from '../_shared/otp-v2.js'
 import { createAccessGuard } from '../_shared/limitar-acceso-v2.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.104.0'
@@ -17,7 +18,6 @@ const accessGuard = createAccessGuard({
     p_usuario: usuario, p_operacion: operacion,
   }),
 })
-const additionalOrigins = (Deno.env.get('TERRENO_V2_ALLOWED_ORIGINS') || '').split(',').map(v=>v.trim()).filter(Boolean)
 async function limitResponse(userId: string, operation: string, headers: Record<string,string>) {
   const result = await accessGuard(userId, operation)
   if (result.allowed) return null
@@ -282,7 +282,7 @@ async function sendEmail(
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req)
   const origin=req.headers.get('origin')
   if(origin && !isAllowedOrigin(origin)) return new Response(JSON.stringify({ok:false,error:'Origen no permitido'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json','Cache-Control':'no-store'}})
@@ -388,7 +388,6 @@ Deno.serve(async (req: Request) => {
       })
 
     if (insertError) {
-      console.error('daily_access_codes insert error:', insertError)
 
       return new Response(
         JSON.stringify({
@@ -437,7 +436,6 @@ Deno.serve(async (req: Request) => {
       },
     )
   } catch (err) {
-    console.error('request-daily-code error:', err)
 
     return new Response(
       JSON.stringify({
@@ -453,4 +451,4 @@ Deno.serve(async (req: Request) => {
       },
     )
   }
-})
+}))

@@ -5,7 +5,7 @@ const token='v2.'+'a'.repeat(64)
 const rows=[
  {id:1,id_notificacion:'12345678',fecha_certificacion:fecha,codigo_lote:'L1',codigo:'D2',hora:'0900',observacion:'.',es_no_urbana:false,latitud:-22.46,longitud:-68.93,carga_id:C},
  {id:2,id_notificacion:'12345679',fecha_certificacion:fecha,codigo_lote:'L2',codigo:'E1',hora:'0910',observacion:'.',es_no_urbana:true,latitud:-22.48,longitud:-68.95,carga_id:C}]
-async function mock(page,{loggedIn=false,initialActive=true}={}){
+async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
  const requests={rest:[],secure:[],auth:[],payloads:[]}
  let revoked=false,reportStatus='pendiente',active=initialActive
  const registros=initialActive?structuredClone(rows):[]
@@ -33,7 +33,18 @@ async function mock(page,{loggedIn=false,initialActive=true}={}){
     requests.auth.push('validate')
     return !revoked&&route.request().headers().authorization==='Bearer '+token?reply({ok:true,user_id:A,session_expires_at:fecha+'T19:00:00Z'}):reply({ok:false,error:'Sesión inválida'},401)
   }
-  if(u.pathname.endsWith('/admin-users-v2'))return reply({ok:true,isAdmin:false})
+  if(u.pathname.endsWith('/admin-users-v2')){
+   const p=route.request().postDataJSON()
+   if(!admin)return p.action==='me'?reply({ok:true,isAdmin:false}):reply({ok:false,error:'Acceso no autorizado'},403)
+   if(p.action==='me')return reply({ok:true,isAdmin:true})
+   if(p.action==='list')return reply({ok:true,users:[{id:A,initials:'QA',email:'qa@example.invalid',active:true,role:'admin'}]})
+   if(p.action==='diagnostico')return reply({ok:true,diagnostico:{consultado_en:fecha+'T15:00:00Z',sesiones_activas:1,cargas_activas:1,reportes_pendientes:2,reportes_en_revision:1,reportes_en_proceso:0,reportes_aceptados_24h:5,bloqueos_globales:[]}})
+   if(p.action==='auditoria'){
+    if(p.tipo==='usuarios')return reply({ok:true,eventos:[{id:1,creado_en:fecha+'T13:00:00Z',actor:'ADM',objetivo:'QA',accion:'set_role',rol_anterior:'user',rol_nuevo:'admin'}],siguiente:null})
+    if(p.antes_id)return reply({ok:true,eventos:[{id:1,creado_en:fecha+'T13:00:00Z',actor:'QA',accion:'insertar',registro_id:11,campos:[]}],siguiente:null})
+    return reply({ok:true,eventos:[{id:2,creado_en:fecha+'T14:00:00Z',actor:'QA',accion:'actualizar',registro_id:12,campos:['codigo']}],siguiente:2})
+   }
+  }
   if(u.pathname.endsWith('/terreno-seguro-v2')){
     const p=route.request().postDataJSON()
     requests.secure.push(p.action);requests.payloads.push(p)
@@ -185,5 +196,26 @@ test('pantalla móvil: primer registro sin internet se conserva y asigna al recu
  expect(request.payload.propietario).toBe(A)
  await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toHaveCount(0)
  await expect(page.getByText('87654320',{exact:true}).first()).toBeVisible()
+ expect(req.rest).toEqual([])
+})
+
+
+test('administrador consulta diagnóstico, auditoría y cursor sin REST público',async({page,context})=>{
+ await page.setViewportSize({width:1440,height:900})
+ await context.grantPermissions(['geolocation'])
+ await context.setGeolocation({latitude:-22.46,longitude:-68.93,accuracy:10})
+ const req=await mock(page,{loggedIn:true,admin:true})
+ await page.goto('/')
+ await page.getByRole('button',{name:'Gestión de usuarios'}).click()
+ await page.getByRole('button',{name:'Auditoría y diagnóstico'}).click()
+ await expect(page.getByRole('heading',{name:'Estado operativo'})).toBeVisible()
+ await expect(page.getByText('Registro modificado',{exact:true})).toBeVisible()
+ await expect(page.getByText('codigo',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Cargar más eventos'}).click()
+ await expect(page.getByText('Registro creado',{exact:true})).toBeVisible()
+ await page.getByLabel('Tipo',{exact:true}).selectOption('usuarios')
+ await page.getByRole('button',{name:'Consultar auditoría'}).click()
+ await expect(page.getByText('Cambio de rol',{exact:true})).toBeVisible()
+ await expect(page.getByText('Registro creado',{exact:true})).toHaveCount(0)
  expect(req.rest).toEqual([])
 })

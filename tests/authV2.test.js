@@ -1,3 +1,4 @@
+import {observarV2} from '../supabase/functions/_shared/observabilidad-v2.js'
 import {hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP} from '../supabase/functions/_shared/otp-v2.js'
 import {crearTokenV2,hashTokenV2} from '../supabase/functions/_shared/sesion-v2.js'
 import test from 'node:test'
@@ -12,7 +13,7 @@ async function load(slug,db,send){
  const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
  const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
  let handler
- runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ runInNewContext(js,{Deno:{env:{get:k=>config[k]},serve:f=>{handler=f}},createClient:()=>db,observarV2,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
  assert.equal(typeof handler,'function')
  return handler
 }

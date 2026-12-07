@@ -7,7 +7,7 @@ export async function mutacionSegura(action,payload) {
   if(!url)throw new Error('Backend seguro no configurado')
   const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,payload})})
   const data=await res.json().catch(()=>({}))
-  if(!res.ok || data.ok!==true){const error=new Error(data.error||'No se pudo completar la operación');error.code=data.code;throw error}
+  if(!res.ok || data.ok!==true){const error=new Error(data.error||'No se pudo completar la operación');error.code=data.code;error.requestId=res.headers.get("X-Request-Id");throw error}
   return data.data
 }
 

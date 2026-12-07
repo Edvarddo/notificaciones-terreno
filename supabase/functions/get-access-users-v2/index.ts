@@ -1,3 +1,4 @@
+import { observarV2 } from '../_shared/observabilidad-v2.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.104.0'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -27,7 +28,7 @@ function buildCorsHeaders(req: Request) {
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(observarV2('get-access-users-v2',async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req)
   if(req.headers.has('origin')&&!isAllowedOrigin(req.headers.get('origin')||''))return new Response(JSON.stringify({ok:false,error:'Origen no permitido'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}})
 
@@ -79,7 +80,6 @@ Deno.serve(async (req: Request) => {
       },
     )
   } catch (err) {
-    console.error('get-access-users error:', err)
 
     return new Response(
       JSON.stringify({
@@ -95,4 +95,4 @@ Deno.serve(async (req: Request) => {
       },
     )
   }
-})
+}))

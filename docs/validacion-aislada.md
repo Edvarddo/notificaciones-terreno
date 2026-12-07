@@ -27,3 +27,6 @@ El respaldo lógico real aún no existe. El script scripts/respaldo-publico-prod
 
 ## Fase 8: orden y controles adicionales
 Después de sesiones_admin_v2.sql aplicar el borrador retencion_seguridad_v2.sql solo en la instancia aislada. El ensayo de retención debe empezar con simulación; no programar purgas ni borrar códigos, auditorías o recibos de producción. Validar límites globales según tráfico legítimo, agotamiento intencional y recuperación de la ventana; implementar defensa IP solo con origen de red verificado. Solicitar nuevo OTP al cambiar a HMAC v2. Los scripts nativos ya incluyen cierre concurrente y lote atómico con auditoría real.
+
+## Fase 9: auditoría y diagnóstico
+Aplicar observabilidad_v2.sql después de retencion_seguridad_v2.sql solo en staging. Probar con sesión normal y administrativa, comprobar cursor, rango y campos visibles. Correlacionar X-Request-Id con logs estructurados; no habilitar captura de cuerpos ni secretos. Verificar disponibilidad/retención de logs del plan hospedado y configurar alertas con destinatarios autorizados antes del corte. El panel presenta contadores bajo demanda y auditoría v2, no historial legado ni monitorización continua.

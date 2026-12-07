@@ -1,3 +1,4 @@
+import { observarV2 } from '../_shared/observabilidad-v2.js'
 import { verificarSesionV2 } from '../_shared/sesion-v2.js'
 // Use the browser build: workbook generation requires no filesystem or OS permissions.
 // @ts-types="npm:exceljs@4.4.0"
@@ -28,7 +29,7 @@ const processReport = createReportProcessor({
   finish:(id:string,attempt:string,state:string,provider:string|null)=>rpc('terreno_resultado_reporte_v2',{p_carga:id,p_intento:attempt,p_estado:state,p_proveedor:provider})
 })
 
-Deno.serve(createHandler({
+Deno.serve(observarV2('terreno-seguro-v2',createHandler({
   origins,
   verifySession: (bearer:string)=>verificarSesionV2(db,bearer.replace(/^Bearer /i,'')),
   execute: async (actor: string, action: string, payload: any) => {
@@ -39,4 +40,4 @@ Deno.serve(createHandler({
     const report=await processReport(result.data.carga_id)
     return {...result,data:{...result.data,estado:report.status==='sent'?'enviado':report.status==='revision'||report.status==='reconcile'?'revision':'pendiente'}}
   },
-}))
+})))
