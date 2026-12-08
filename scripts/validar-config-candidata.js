@@ -25,7 +25,7 @@ export function validarConfigCandidata(env){
  if(production||hosted){
   if(base.origin!=='https://'+(production?PROD:STAGING)+'.supabase.co')fail('origen de release no exacto')
   if(env.CF_PAGES!=='1'||env.VITE_TERRENO_TRUSTED_INGRESS!=='true')fail('release Cloudflare protegido')
-  if(production&&(env.CF_PAGES_BRANCH!=='main'||env.TERRENO_RELEASE_APPROVED!=='true'||env.TERRENO_PUBLIC_ORIGIN!=='https://notificaciones-terreno.pages.dev'||env.VITE_PREVIEW_ENV==='true'||env.VITE_PREVIEW_READ_ONLY==='true'))fail('autorización de release')
+  if(production&&(env.CF_PAGES_BRANCH!=='main'||env.TERRENO_RELEASE_APPROVED!=='true'||env.TERRENO_PUBLIC_ORIGIN!=='https://notificaciones-pjud.pages.dev'||env.VITE_PREVIEW_ENV==='true'||env.VITE_PREVIEW_READ_ONLY==='true'))fail('autorización de release')
   if(!production&&(env.CF_PAGES_BRANCH!=='seguridad-backend'||env.TERRENO_RELEASE_APPROVED==='true'||env.VITE_PREVIEW_ENV!=='true'))fail('staging independiente')
   for(const variable of Object.keys(endpoints))if(!env[variable])fail(variable)
  }

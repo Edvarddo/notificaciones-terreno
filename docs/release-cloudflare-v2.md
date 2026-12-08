@@ -1,8 +1,8 @@
 # Corte a Cloudflare Pages — release v2
-Proyecto nuevo notificaciones-terreno.pages.dev, repo Edvarddo/notificaciones-terreno, main. Proyecto Supabase productivo existente xshskpzrkiieyfowalxz. Staging independiente sin cambios: gcndfffiazqkmckcrcue y seguridad-backend. La rama Vercel queda archivada, no fusionar.
+Proyecto nuevo notificaciones-pjud.pages.dev, repo Edvarddo/notificaciones-terreno, main. Proyecto Supabase productivo existente xshskpzrkiieyfowalxz. Staging independiente sin cambios: gcndfffiazqkmckcrcue y seguridad-backend. La rama Vercel queda archivada, no fusionar.
 ## Estado previo
 - Pages productivo creado con build bloqueado y autodespliegues de producción/preview desactivados. No levantar aplicación antigua contra producción.
-- Build exige CF_PAGES=1, CF_PAGES_BRANCH=main, TERRENO_RELEASE_APPROVED=true, TERRENO_PUBLIC_ORIGIN=https://notificaciones-terreno.pages.dev, VITE_TERRENO_SECURE_API=true, VITE_TERRENO_TRUSTED_INGRESS=true, URL exacta productiva y las seis rutas v2. Preview/staging exige destino y rama independientes. Los endpoints de OTP productivos solo admiten host canónico, no aliases.
+- Build exige CF_PAGES=1, CF_PAGES_BRANCH=main, TERRENO_RELEASE_APPROVED=true, TERRENO_PUBLIC_ORIGIN=https://notificaciones-pjud.pages.dev, VITE_TERRENO_SECURE_API=true, VITE_TERRENO_TRUSTED_INGRESS=true, URL exacta productiva y las seis rutas v2. Preview/staging exige destino y rama independientes. Los endpoints de OTP productivos solo admiten host canónico, no aliases.
 - Runtime: TERRENO_RELEASE_SUPABASE_URL y VITE_SUPABASE_URL exactas de producción, TERRENO_PUBLIC_ORIGIN, TERRENO_RELEASE_APPROVED, TERRENO_TRUSTED_INGRESS=true, VITE_TERRENO_SECURE_API=true. TERRENO_INGRESS_SECRET cifrado, independiente del staging. En Supabase CORS exacto y secreto coincidente; no publicar secretos.
 - 7 funciones antiguas respaldadas privadamente; inventario de nombres de secretos y versiones comprobado. 23 cargas abiertas históricas, ninguna del día de la revisión. No cerrar, reasignar ni reenviar automáticamente. Usuarios deben sincronizar pendientes de Vercel antes de migrar; IndexedDB es específico del origen.
 ## Puertas del corte

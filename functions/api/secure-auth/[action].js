@@ -15,7 +15,7 @@ export async function onRequest({request,params,env}){
  // A production release cannot be used from deployment aliases, previews, or another host.
  const production='https://xshskpzrkiieyfowalxz.supabase.co'
  const staging='https://gcndfffiazqkmckcrcue.supabase.co'
- const liveOrigin='https://notificaciones-terreno.pages.dev'
+ const liveOrigin='https://notificaciones-pjud.pages.dev'
  let base
  try{
   if(env.TERRENO_RELEASE_APPROVED==='true'){
