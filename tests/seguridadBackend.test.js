@@ -45,7 +45,8 @@ test('solicitudes excesivas por bytes o content-length son rechazadas antes de e
 
 test('manuales: solo IDs y formatos conocidos, sin rutas arbitrarias',()=>{
  for(const id of ['terreno','carabineros'])for(const formato of ['pdf','docx'])assert.ok(validateAction({action:'obtener_manual',payload:{id,formato}}))
- for(const payload of [{id:'../privado',formato:'pdf'},{id:'terreno',formato:'exe'},{id:'terreno',formato:'pdf',path:'otro'}])assert.equal(validateAction({action:'obtener_manual',payload}),null)
+ assert.ok(validateAction({action:'obtener_manual',payload:{id:'celular',formato:'pdf',descargar:true}}))
+ for(const payload of [{id:'celular',formato:'docx'},{id:'celular',formato:'pdf',descargar:'true'},{id:'../privado',formato:'pdf'},{id:'terreno',formato:'exe'},{id:'terreno',formato:'pdf',path:'otro'}])assert.equal(validateAction({action:'obtener_manual',payload}),null)
 })
 test('manuales: no se emite enlace sin sesión válida',async()=>{
  const body={action:'obtener_manual',payload:{id:'terreno',formato:'docx'}}

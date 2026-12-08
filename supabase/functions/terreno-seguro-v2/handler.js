@@ -21,7 +21,7 @@ export function validateAction(body) {
   const p=body.payload
   switch(body.action){
     case 'obtener_manual':
-      if (!only(p,new Set(['id','formato'])) || !['terreno','carabineros'].includes(p.id) || !['pdf','docx'].includes(p.formato)) return null
+      if (!only(p,new Set(['id','formato','descargar'])) || !['terreno','carabineros','celular'].includes(p.id) || !['pdf','docx'].includes(p.formato) || (p.id==='celular' && p.formato!=='pdf') || ('descargar' in p && typeof p.descargar!=='boolean')) return null
       return {action:body.action,payload:p}
     case 'recuperar_reporte':
     case 'consultar_carga_id':

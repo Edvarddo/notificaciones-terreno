@@ -4,28 +4,30 @@ import { mutacionSegura } from '../services/terrenoSeguro'
 import './Manuales.css'
 
 const manuales = [
-  { id: 'terreno', titulo: 'Rebaja de notificaciones de terreno', detalle: 'Descarga de CSV, rebaja, certificaciones e ingreso en hoja de ruta.' },
-  { id: 'carabineros', titulo: 'Rebaja de notificaciones de Carabineros u otros', detalle: 'Detalle de impresión, procesamiento y certificación de notificaciones.' },
+  { id: 'terreno', titulo: 'Rebaja de notificaciones de terreno', detalle: 'Descarga de CSV, rebaja, certificaciones e ingreso en hoja de ruta.', archivo: 'REBAJAR-TERRENOF.pdf' },
+  { id: 'carabineros', titulo: 'Rebaja de notificaciones de Carabineros u otros', detalle: 'Detalle de impresión, procesamiento y certificación de notificaciones.', archivo: 'REBAJA-CARABINEROS.pdf' },
+  { id: 'celular', titulo: 'Instalación y configuración en celular', detalle: 'Guía para agregar Notificaciones PJUD a la pantalla de inicio en iPhone y Android.', archivo: 'MANUAL-INSTALACION-CELULAR-PJUD.pdf' },
 ]
 
 export default function Manuales({ onVolver }) {
   const [ocupado, setOcupado] = useState('')
   const [error, setError] = useState('')
-  async function abrir(id, formato) {
+  async function abrir(manual, descargar = false) {
     setError('')
-    setOcupado(id + formato)
-    const ventana = formato === 'pdf' ? window.open('', '_blank') : null
+    setOcupado(manual.id)
+    const ventana = descargar ? null : window.open('', '_blank')
     if (ventana) ventana.opener = null
     try {
-      const { url } = await mutacionSegura('obtener_manual', { id, formato })
-      if (ventana) ventana.location.replace(url)
-      else if (formato === 'pdf') window.location.assign(url)
-      else {
+      const { url } = await mutacionSegura('obtener_manual', { id: manual.id, formato: 'pdf', descargar })
+      if (descargar) {
         const enlace = document.createElement('a')
         enlace.href = url
         enlace.rel = 'noreferrer'
+        document.body.appendChild(enlace)
         enlace.click()
-      }
+        enlace.remove()
+      } else if (ventana) ventana.location.replace(url)
+      else window.location.assign(url)
     } catch {
       ventana?.close()
       setError('No se pudo obtener el manual. Comprueba tu conexión y sesión e inténtalo nuevamente.')
@@ -39,8 +41,8 @@ export default function Manuales({ onVolver }) {
     <div className="manuales-grid">{manuales.map(m => <article className="manuales-card" key={m.id}>
       <h2>{m.titulo}</h2><p>{m.detalle}</p>
       <div className="manuales-acciones">
-        <button type="button" disabled title="PDF pendiente de conversión"><Eye size={18}/> PDF próximamente</button>
-        <button type="button" disabled={!!ocupado} onClick={() => abrir(m.id,'docx')}><Download size={18}/> Descargar Word</button>
+        <button type="button" disabled={!!ocupado} onClick={() => abrir(m)}><Eye size={18}/> Ver PDF</button>
+        <button type="button" disabled={!!ocupado} onClick={() => abrir(m,true)}><Download size={18}/> Descargar PDF</button>
       </div>
     </article>)}</div>
     {ocupado && <p role="status">Obteniendo documento…</p>}
