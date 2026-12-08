@@ -33,6 +33,12 @@ Deno.serve(observarV2('terreno-seguro-v2',createHandler({
   origins,
   verifySession: (bearer:string)=>verificarSesionV2(db,bearer.replace(/^Bearer /i,'')),
   execute: async (actor: string, action: string, payload: any) => {
+    if(action==='obtener_manual'){
+      const names: Record<string,string>={terreno:'REBAJAR-TERRENOF',carabineros:'REBAJA-CARABINEROS'}
+      const filename=names[payload.id]+'.'+payload.formato
+      const {data,error}=await db.storage.from('manuales-privados').createSignedUrl(filename,120,payload.formato==='docx'?{download:filename}:{})
+      return error?{error:{code:'P0002'}}:{data:{url:data.signedUrl},error:null}
+    }
     const enviar=['cerrar_carga','recuperar_reporte'].includes(action)
     if(enviar && (!apiKey||!from||!to.length))return {error:{code:'XX000'}}
     const result=await db.rpc(rpcForAction(action), {p_actor:actor,p_action:action,p_payload:payload})

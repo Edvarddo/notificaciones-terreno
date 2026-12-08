@@ -50,6 +50,9 @@ function SessionSidebar({ initials, remainingLabel, onLogout, onIrArbolCodigos }
               <p>Expira en {remainingLabel}</p>
             </div>
 
+            <button type="button" className="session-sidebar-arbol-codigos" onClick={() => { setAbierto(false); window.dispatchEvent(new Event('abrir-manuales')) }}>
+              Manuales y documentación
+            </button>
             <button
               type="button"
               className="session-sidebar-logout"
