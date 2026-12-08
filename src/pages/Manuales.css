@@ -1,1 +1,69 @@
-.manuales-panel{padding:1rem;max-width:1100px;margin:auto;width:100%;box-sizing:border-box}.manuales-panel h1{display:flex;align-items:center;gap:.65rem;font-size:1.5rem}.manuales-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1rem;margin-top:1rem}.manuales-card{border:1px solid #cbd5e1;border-radius:14px;padding:1.1rem;display:flex;flex-direction:column;gap:.75rem}.manuales-card h2{font-size:1.1rem;margin:0}.manuales-card p{margin:0;flex:1}.manuales-acciones{display:flex;flex-wrap:wrap;gap:.5rem}.manuales-acciones button,.manuales-panel>button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;padding:.6rem .85rem;border:1px solid #64748b;border-radius:8px;background:transparent;color:inherit;cursor:pointer}.manuales-acciones button:disabled{opacity:.5;cursor:wait}
+.manuales-panel {
+  padding: 1rem;
+  max-width: 1100px;
+  margin: auto;
+  width: 100%;
+  box-sizing: border-box;
+  color: #243b53;
+  color-scheme: light;
+  text-align: left;
+}
+.manuales-panel h1 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin: 1rem 0 .6rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: #103c59;
+}
+.manuales-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.manuales-card {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+.manuales-card h2 {
+  font-size: 1.1rem;
+  line-height: 1.4;
+  font-weight: 700;
+  margin: 0;
+  color: #103c59;
+}
+.manuales-card p { margin: 0; flex: 1; color: #334155; }
+.manuales-acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.manuales-acciones button, .manuales-panel > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 44px;
+  padding: .6rem .85rem;
+  border: 1px solid #64748b;
+  border-radius: 8px;
+  background: #fff;
+  color: #103c59;
+  cursor: pointer;
+  font-weight: 600;
+}
+.manuales-acciones button:not(:disabled):hover, .manuales-panel > button:hover {
+  background: #edf5fa;
+  border-color: #103c59;
+}
+.manuales-acciones button:focus-visible, .manuales-panel > button:focus-visible {
+  outline: 3px solid #2879ae;
+  outline-offset: 2px;
+}
+.manuales-acciones button:disabled { opacity: .5; cursor: not-allowed; }
+.manuales-panel [role="alert"] { color: #b42318; margin: .75rem 0; }
+.manuales-panel [role="status"] { margin-top: 1rem; }
