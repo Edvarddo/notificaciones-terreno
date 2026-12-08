@@ -13,6 +13,11 @@ export function fechaAsignable(op,actor){
  const fecha=filas?.[0]?.fecha_certificacion
  return Array.isArray(filas)&&filas.length>0&&filas.length<=500&&fechaValida(fecha)&&filas.every(f=>f?.carga_id==null&&f.fecha_certificacion===fecha)?fecha:null
 }
+// Only same-day operations without a previously bound load may be assigned automatically.
+export const fechaActualChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+export function puedeAsignarAutomaticamente(op,actor,hoy=fechaActualChile()){
+ return fechaAsignable(op,actor)===hoy
+}
 export function evaluarPendiente(op,actor){
   if(!uuid.test(String(actor||'')))return {estado:'sesion_requerida'}
   if(!uuid.test(String(op.propietario||''))||!uuid.test(String(op.operacion_id||'')))return {estado:'revision_legacy'}

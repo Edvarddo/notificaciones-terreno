@@ -1,5 +1,5 @@
 import { backendSeguro, mutacionSegura } from '../services/terrenoSeguro.js'
-import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo, fechaAsignable } from '../utils/offlineSeguro.js'
+import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo, fechaAsignable, puedeAsignarAutomaticamente } from '../utils/offlineSeguro.js'
 import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
@@ -66,6 +66,8 @@ function useNotificaciones({
   })
   const { showToast } = useToast()
   const sincronizandoPendientesRef = useRef(false)
+  const contextoSyncRef=useRef({sessionUserId,fechaCertificacion})
+  contextoSyncRef.current={sessionUserId,fechaCertificacion}
 
   const validarCargaActivaAntesDeGuardar = async (cargaId) => {
     if (!cargaId) {
@@ -163,7 +165,7 @@ function useNotificaciones({
             ? `Registro ${pendiente.payload?.id_notificacion || ''}`.trim()
             : `Lote ${Array.isArray(pendiente.payload?.filas) ? pendiente.payload.filas.length : 0} reg(s)`,
         fecha: pendiente.payload?.fecha_certificacion || pendiente.payload?.filas?.[0]?.fecha_certificacion || '',
-        fechaAsignable: backendSeguro && !pendiente.asignar_carga ? fechaAsignable(pendiente,sessionUserId) : null,
+        fechaAsignable: backendSeguro && !pendiente.asignar_carga && !puedeAsignarAutomaticamente(pendiente,sessionUserId) ? fechaAsignable(pendiente,sessionUserId) : null,
         codigo:
           pendiente.payload?.codigo ||
           pendiente.payload?.filas?.[0]?.codigo ||
@@ -207,6 +209,8 @@ function useNotificaciones({
   const sincronizarPendientes = async () => {
     if (SOLO_LECTURA) return
     if (!navigator.onLine || sincronizandoPendientesRef.current) return
+    const actorVigente=()=>!backendSeguro||(contextoSyncRef.current.sessionUserId===sessionUserId&&localStorage.getItem("daily_access_user_id")===sessionUserId)
+    if(!actorVigente())return
 
     sincronizandoPendientesRef.current = true
 
@@ -220,11 +224,19 @@ function useNotificaciones({
       let errores = 0
 
       for (const pendiente of pendientes) {
+        if(!actorVigente()||!navigator.onLine)break
         if (pendiente.tipo !== 'guardarRegistro' && pendiente.tipo !== 'guardarLote') continue
 
         try {
           if (backendSeguro) {
-            const resultado=await sincronizarOperacionSegura(pendiente,sessionUserId,mutacionSegura)
+            let operacion=pendiente
+            if(!pendiente.asignar_carga&&puedeAsignarAutomaticamente(pendiente,sessionUserId)){
+              // Persist authorization before sending; retries preserve the original UUID and date.
+              operacion=await actualizarOperacionPendiente(pendiente.id,{asignar_carga:true,lastError:null})
+              if(!operacion)continue
+            }
+            if(!actorVigente())break
+            const resultado=await sincronizarOperacionSegura(operacion,sessionUserId,mutacionSegura)
             if(resultado.estado!=='confirmado'){
               errores += 1
               continue
@@ -255,12 +267,13 @@ function useNotificaciones({
         }
       }
 
-      if (sincronizados > 0) {
+      if (sincronizados > 0 && actorVigente()) {
         if(backendSeguro){
           try{
             const activa=await obtenerCargaActiva(fechaCertificacion,sessionUserId)
-            if(activa?.id){
+            if(activa?.id&&actorVigente()&&contextoSyncRef.current.fechaCertificacion===fechaCertificacion){
               setCargaActivaId(activa.id)
+              setCargaFinalizada(false)
               setNumeroCarga(await calcularNumeroCargaPorFecha(activa.id))
               await cargar(activa.id)
             }
@@ -308,15 +321,19 @@ function useNotificaciones({
     }catch(error){setErrorMsg(error?.message||'No se pudo preparar la recuperación')}
   }
 
+  const syncActualRef=useRef(sincronizarPendientes)
+  syncActualRef.current=sincronizarPendientes
   useEffect(() => {
     refrescarPendientesSync().catch(() => { })
 
     const intentarSincronizar = () => {
-      sincronizarPendientes().catch(() => { })
+      syncActualRef.current().catch(() => { })
     }
 
+    let timerOnline
     const manejarOnline = () => {
-      setTimeout(intentarSincronizar, 1500)
+      clearTimeout(timerOnline)
+      timerOnline=setTimeout(intentarSincronizar, 1500)
     }
 
     const manejarFocus = () => {
@@ -337,6 +354,7 @@ function useNotificaciones({
       }
     }, 30000)
 
+    if(backendSeguro&&sessionUserId)intentarSincronizar()
     window.addEventListener('online', manejarOnline)
     window.addEventListener('focus', manejarFocus)
     document.addEventListener('visibilitychange', manejarVisibilityChange)
@@ -346,8 +364,9 @@ function useNotificaciones({
       window.removeEventListener('focus', manejarFocus)
       document.removeEventListener('visibilitychange', manejarVisibilityChange)
       clearInterval(intervalo)
+      clearTimeout(timerOnline)
     }
-  }, [])
+  }, [sessionUserId])
 
   const generarCodigoLote = () => {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`

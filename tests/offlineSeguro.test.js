@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { prepararOperacionOffline,evaluarPendiente,sincronizarOperacionSegura } from '../src/utils/offlineSeguro.js'
+import { prepararOperacionOffline,evaluarPendiente,sincronizarOperacionSegura,puedeAsignarAutomaticamente } from '../src/utils/offlineSeguro.js'
 import { validateAction } from '../supabase/functions/terreno-seguro-v2/handler.js'
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',id='20000000-0000-4000-8000-000000000001'
 const fila={carga_id:id,fecha_certificacion:'2026-12-07',hora:'0900',codigo:'D1',observacion:'.',es_no_urbana:false}
@@ -60,4 +60,16 @@ test('asignación offline explícita solo para propietario y fecha original sin 
  assert.equal(validateAction({action:'replay_offline',payload:{...payload,filas:[fila]}}),null)
  assert.equal(validateAction({action:'replay_offline',payload:{...payload,filas:[pending.payload,{...pending.payload,fecha_certificacion:'2026-12-06'}]}}),null)
  assert.equal((await sincronizarOperacionSegura(confirmed,a,async(action,p)=>{assert.deepEqual(p,payload);return {resultado:{count:1},reutilizado:false}})).estado,'confirmado')
+})
+
+
+test('asignación automática únicamente sin carga, mismo usuario y día de Chile',()=>{
+ const pending={...op,payload:{...fila,carga_id:null}}
+ assert.equal(puedeAsignarAutomaticamente(pending,a,'2026-12-07'),true)
+ assert.equal(puedeAsignarAutomaticamente(pending,a,'2026-12-08'),false)
+ assert.equal(puedeAsignarAutomaticamente(pending,b,'2026-12-07'),false)
+ assert.equal(puedeAsignarAutomaticamente(op,a,'2026-12-07'),false)
+ assert.equal(puedeAsignarAutomaticamente({...pending,propietario:undefined},a,'2026-12-07'),false)
+ const mixed={...pending,tipo:'guardarLote',payload:{filas:[pending.payload,{...pending.payload,fecha_certificacion:'2026-12-06'}]}}
+ assert.equal(puedeAsignarAutomaticamente(mixed,a,'2026-12-07'),false)
 })

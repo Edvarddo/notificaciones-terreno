@@ -8,6 +8,8 @@ const rows=[
 async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
  const requests={rest:[],secure:[],auth:[],payloads:[]}
  let revoked=false,reportStatus='pendiente',active=initialActive
+ const newLoad='20000000-0000-4000-8000-000000000002'
+ let activeId=C
  const registros=initialActive?structuredClone(rows):[]
  await page.clock.setFixedTime(new Date(fecha+'T15:00:00Z'))
  await page.addInitScript(()=>localStorage.setItem('gps_inicializado','true'))
@@ -50,14 +52,18 @@ async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
     requests.secure.push(p.action);requests.payloads.push(p)
     if(route.request().headers().authorization!=='Bearer '+token)return reply({ok:false,error:'Sesión requerida'},401)
     if(p.action==='consultar_registros')return reply({ok:true,data:{data:registros,count:registros.length}})
-    if(p.action==='consultar_cargas')return reply({ok:true,data:{data:[{id:C,estado:active?'activa':'cerrada',fecha_certificacion:fecha,creada_en:fecha+'T12:00:00Z',user_id:A}],count:1}})
-    if(p.action==='consultar_carga_id')return reply({ok:true,data:{id:C,estado:active?'activa':'cerrada',user_id:A,fecha_certificacion:fecha}})
+    if(p.action==='consultar_cargas'){
+      const data=[{id:C,estado:active&&activeId===C?'activa':'cerrada',fecha_certificacion:fecha,creada_en:fecha+'T12:00:00Z',user_id:A}]
+      if(active&&activeId!==C)data.unshift({id:activeId,estado:'activa',fecha_certificacion:fecha,creada_en:fecha+'T15:00:00Z',user_id:A})
+      return reply({ok:true,data:{data,count:data.length}})
+    }
+    if(p.action==='consultar_carga_id')return reply({ok:true,data:{id:p.payload.id||C,estado:active?'activa':'cerrada',user_id:A,fecha_certificacion:fecha}})
     if(p.action==='existe_notificacion')return reply({ok:true,data:{existe:registros.some(r=>r.id_notificacion===p.payload.id_notificacion)}})
     if(p.action==='crear_carga')return reply({ok:true,data:{id:C,estado:'activa',user_id:A,fecha_certificacion:fecha}})
     if(p.action==='replay_offline'){
-      if(p.payload.asignar_carga===true)active=true
-      for(const row of p.payload.filas)registros.unshift({...row,carga_id:row.carga_id||C,id:registros.length+1})
-      return reply({ok:true,data:{resultado:{count:p.payload.filas.length,...(p.payload.asignar_carga?{carga_id:C}:{})},reutilizado:false}})
+      if(p.payload.asignar_carga===true&&!active){active=true;activeId=newLoad}
+      for(const row of p.payload.filas)registros.unshift({...row,carga_id:row.carga_id||activeId,id:registros.length+1})
+      return reply({ok:true,data:{resultado:{count:p.payload.filas.length,...(p.payload.asignar_carga?{carga_id:activeId}:{})},reutilizado:false}})
     }
     if(p.action==='listar_reportes')return reply({ok:true,data:[{carga_id:C,fecha,estado:reportStatus}]})
     if(p.action==='recuperar_reporte'){reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
@@ -171,7 +177,7 @@ test('registro individual y recuperación del panel de reportes en la interfaz s
 })
 
 
-test('pantalla móvil: primer registro sin internet se conserva y asigna al recuperar conexión',async({page,context})=>{
+test('pantalla móvil: dos registros sin carga se sincronizan automáticamente en una nueva carga al recuperar internet',async({page,context})=>{
  await page.setViewportSize({width:390,height:844})
  await context.grantPermissions(['geolocation'])
  await context.setGeolocation({latitude:-22.46,longitude:-68.93,accuracy:10})
@@ -180,24 +186,25 @@ test('pantalla móvil: primer registro sin internet se conserva y asigna al recu
  await expect(page.getByPlaceholder('Ej: 18099912')).toBeVisible()
  await expect.poll(()=>req.secure.includes('consultar_cargas')).toBe(true)
  await context.setOffline(true)
- await page.getByPlaceholder('Ej: 18099912').fill('87654320')
- await page.getByPlaceholder('Ej: D2').fill('D2')
- await page.getByRole('button',{name:'Guardar',exact:true}).click()
- await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toBeVisible({timeout:10000})
+ for(const id of ['87654320','87654321']){
+  await page.getByPlaceholder('Ej: 18099912').fill(id)
+  await page.getByPlaceholder('Ej: D2').fill('D2')
+  await page.getByRole('button',{name:'Guardar',exact:true}).click()
+  await expect(page.getByText('Registro '+id,{exact:true})).toBeVisible({timeout:10000})
+ }
  expect(req.secure).not.toContain('replay_offline')
- await context.setOffline(false)
- await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toBeEnabled()
- page.once('dialog',d=>d.accept())
- await page.getByRole('button',{name:'Asignar carga de '+fecha}).click()
- await expect.poll(()=>req.payloads.some(p=>p.action==='replay_offline'&&p.payload.asignar_carga===true)).toBe(true)
- const request=req.payloads.find(p=>p.action==='replay_offline')
- expect(request.payload.filas[0].id_notificacion).toBe('87654320')
- expect(request.payload.filas[0].carga_id).toBeNull()
- expect(request.payload.propietario).toBe(A)
  await expect(page.getByRole('button',{name:'Asignar carga de '+fecha})).toHaveCount(0)
+ await context.setOffline(false)
+ await expect.poll(()=>req.payloads.filter(p=>p.action==='replay_offline'&&p.payload.asignar_carga===true).length).toBe(2)
+ const requests=req.payloads.filter(p=>p.action==='replay_offline')
+ expect(requests.map(r=>r.payload.filas[0].id_notificacion)).toEqual(['87654320','87654321'])
+ expect(requests.every(r=>r.payload.filas[0].carga_id===null&&r.payload.propietario===A)).toBe(true)
+ await expect(page.getByText('Cola de sincronización',{exact:true})).toHaveCount(0)
  await expect(page.getByText('87654320',{exact:true}).first()).toBeVisible()
+ await expect(page.getByText('87654321',{exact:true}).first()).toBeVisible()
  expect(req.rest).toEqual([])
 })
+
 
 
 test('administrador consulta diagnóstico, auditoría y cursor sin REST público',async({page,context})=>{
