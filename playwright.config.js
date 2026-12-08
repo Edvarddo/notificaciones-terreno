@@ -18,6 +18,7 @@ export default defineConfig({
     reuseExistingServer: false,
     ignoreHTTPSErrors: true,
     env: {
+      TERRENO_LOCAL_LEGACY_QA: 'true',
       VITE_SUPABASE_URL: 'https://notificaciones-test.invalid',
       VITE_SUPABASE_KEY: 'test-key-not-for-production',
     },

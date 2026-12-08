@@ -1,5 +1,6 @@
 // Build-time safety gate for the isolated v2 candidate. No network calls, never prints keys.
 const PROD='xshskpzrkiieyfowalxz'
+const STAGING='gcndfffiazqkmckcrcue'
 const endpoints={
  VITE_TERRENO_SECURE_URL:'terreno-seguro-v2',
  VITE_ACCESS_USERS_URL:'get-access-users-v2',
@@ -10,11 +11,24 @@ const endpoints={
 }
 function fail(key){throw Error('Configuración candidata insegura o incompleta: '+key)}
 export function validarConfigCandidata(env){
- if(env.VITE_TERRENO_SECURE_API!=='true')return
+ const hosted=env.CF_PAGES==='1'||Boolean(env.CF_PAGES_BRANCH)
+ if(env.VITE_TERRENO_SECURE_API!=='true'){
+  if(hosted||env.TERRENO_RELEASE_APPROVED==='true'||env.VITE_SUPABASE_URL?.includes(PROD))fail('release requiere backend seguro')
+  return
+ }
  let base
  try{base=new URL(env.VITE_SUPABASE_URL)}catch{fail('VITE_SUPABASE_URL')}
  const loopback=['127.0.0.1','localhost','[::1]'].includes(base.hostname)
- if((base.protocol!=='https:'&&!(loopback&&base.protocol==='http:'))||base.username||base.password||base.search||base.hash||base.pathname!=='/'||base.hostname.toLowerCase().includes(PROD))fail('VITE_SUPABASE_URL')
+ if((base.protocol!=='https:'&&!(loopback&&base.protocol==='http:'))||base.username||base.password||base.search||base.hash||base.pathname!=='/')fail('VITE_SUPABASE_URL')
+ const production=base.hostname===PROD+'.supabase.co'
+ if(base.hostname.includes(PROD)&&!production)fail('host producción no exacto')
+ if(production||hosted){
+  if(base.origin!=='https://'+(production?PROD:STAGING)+'.supabase.co')fail('origen de release no exacto')
+  if(env.CF_PAGES!=='1'||env.VITE_TERRENO_TRUSTED_INGRESS!=='true')fail('release Cloudflare protegido')
+  if(production&&(env.CF_PAGES_BRANCH!=='main'||env.TERRENO_RELEASE_APPROVED!=='true'||env.TERRENO_PUBLIC_ORIGIN!=='https://notificaciones-terreno.pages.dev'||env.VITE_PREVIEW_ENV==='true'||env.VITE_PREVIEW_READ_ONLY==='true'))fail('autorización de release')
+  if(!production&&(env.CF_PAGES_BRANCH!=='seguridad-backend'||env.TERRENO_RELEASE_APPROVED==='true'||env.VITE_PREVIEW_ENV!=='true'))fail('staging independiente')
+  for(const variable of Object.keys(endpoints))if(!env[variable])fail(variable)
+ }
  if(env.PREVIEW_AUTH_PROXY==='true'||env.VITE_FINALIZAR_CARGA_URL)fail('rutas legadas')
  // Client keys must be publishable, or legacy anon JWT. Never embed a service-role or secret key.
  const key=env.VITE_SUPABASE_KEY||''

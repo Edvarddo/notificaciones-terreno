@@ -38,6 +38,9 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
   uri='postgresql://authenticator@/postgres?host='+urllib.parse.quote(str(sock),safe='')+'&port=55438'
   cfg.write_text('db-uri = "'+uri+'"\ndb-schemas = "public"\ndb-anon-role = "anon"\nserver-host = "127.0.0.1"\nserver-port = '+str(port)+'\njwt-secret = "'+secret+'"\ndb-pool = 5\n')
   cfg.chmod(0o600)
+  class NoRedirect(urllib.request.HTTPRedirectHandler):
+   def redirect_request(self,*args,**kwargs):return None
+  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
   with (t/'rest.log').open('w') as log:
    rest=subprocess.Popen([postgrest,str(cfg)],env=env,stdout=log,stderr=log)
    ready=False
@@ -45,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='terreno-staging-') as temp:
     if rest.poll() is not None:break
     try:
      req=urllib.request.Request('http://127.0.0.1:'+str(port)+'/users?select=id',headers={'Authorization':'Bearer '+jwt})
-     with urllib.request.urlopen(req,timeout=1) as r:
+     with opener.open(req,timeout=1) as r:
       ready=r.status==200
      if ready:break
     except Exception:time.sleep(0.1)

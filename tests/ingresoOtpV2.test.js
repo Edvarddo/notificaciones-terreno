@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {onRequest} from '../functions/api/secure-auth/[action].js'
 import {verificarIngreso,normalizarIP} from '../supabase/functions/_shared/ingreso-otp-v2.js'
 const slug='request-daily-code-v2',body={userId:'10000000-0000-4000-8000-000000000001'},secret='qa-ingress-secret-not-real-32-characters'
-const env={VITE_TERRENO_SECURE_API:'true',TERRENO_TRUSTED_INGRESS:'true',TERRENO_STAGING_SUPABASE_URL:'https://staging-test.supabase.co',TERRENO_INGRESS_SECRET:secret}
+const env={VITE_TERRENO_SECURE_API:'true',TERRENO_TRUSTED_INGRESS:'true',TERRENO_STAGING_SUPABASE_URL:'https://gcndfffiazqkmckcrcue.supabase.co',TERRENO_INGRESS_SECRET:secret,VITE_SUPABASE_URL:'https://gcndfffiazqkmckcrcue.supabase.co'}
 function incoming({cf=true,headers={}}={}){
  const req=new Request('https://qa.invalid/api/secure-auth/'+slug,{method:'POST',headers:{Origin:'https://qa.invalid','Content-Type':'application/json','CF-Connecting-IP':'203.0.113.8',...headers},body:JSON.stringify(body)})
  if(cf)Object.defineProperty(req,'cf',{value:{colo:'QA'}})
