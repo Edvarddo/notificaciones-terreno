@@ -66,3 +66,26 @@ test('límite por red impide que una IP agote por sí sola el límite global',as
   await assert.rejects(db.query('select * from public.terreno_limites_ip_v2'),e=>e.code==='42501')
  }finally{await db.close()}
 })
+
+
+test('límite exacto por red y recuperación: 5/2min y 20/15min',async()=>{
+ const db=new PGlite()
+ try{
+  await db.exec(await readFile(new URL('./fixtures/esquema-publico.sql',import.meta.url),'utf8'))
+  await db.exec(await draft('limites_acceso_v2'))
+  const users=Array.from({length:21},(_,i)=>'30000000-0000-4000-8000-'+String(i).padStart(12,'0'))
+  for(const [i,id] of users.entries())await db.query("insert into public.users(id,initials,email) values($1,$2,$3)",[id,'QA'+i,'qa'+i+'@example.invalid'])
+  await db.exec('set role service_role')
+  for(const [op,max,mins] of [['solicitar',5,2],['verificar',20,15]]){
+   const limit=async(id,ip)=>(await db.query("select public.terreno_limitar_acceso_v2($1,$2,$3) r",[id,op,ip.repeat(64)])).rows[0].r
+   for(let i=0;i<max;i++)assert.equal((await limit(users[i],'a')).allowed,true)
+   const blocked=await limit(users[max],'a')
+   assert.equal(blocked.allowed,false)
+   assert.ok(blocked.retry_after>0&&blocked.retry_after<=mins*60)
+   assert.equal((await limit(users[max],'b')).allowed,true)
+   await db.query("update public.terreno_limites_ip_v2 set inicio=now()-($1::int+1)*interval '1 minute' where operacion=$2 and ip_hash=$3",[mins,op,'a'.repeat(64)])
+   await db.query("update public.terreno_limites_acceso_v2 set inicio=now()-($1::int+1)*interval '1 minute' where operacion=$2",[mins,op])
+   assert.equal((await limit(users[0],'a')).allowed,true)
+  }
+ }finally{await db.close()}
+})
