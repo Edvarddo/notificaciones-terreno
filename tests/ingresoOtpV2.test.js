@@ -13,6 +13,7 @@ test('proxy candidato firma identidad de red, no reenvía IP ni encabezados del 
  let called=0
  t.mock.method(globalThis,'fetch',async(url,init)=>{
   called++;assert.equal(url,env.TERRENO_STAGING_SUPABASE_URL+'/functions/v1/'+slug)
+  assert.equal(init.redirect,'manual')
   const upstream=new Request(url,init)
   assert.equal(upstream.headers.get('X-Forwarded-For'),null)
   assert.equal(upstream.headers.get('CF-Connecting-IP'),null)
@@ -31,4 +32,26 @@ test('proxy candidato firma identidad de red, no reenvía IP ni encabezados del 
  assert.equal(called,1)
  assert.equal(normalizarIP('999.1.1.1'),null)
  assert.equal(normalizarIP('2001:0db8::1'),normalizarIP('2001:db8::1'))
+})
+
+
+test('proxy rechaza redirecciones y respuestas no JSON sin revelar datos sensibles',async t=>{
+ const call=(overrides={})=>onRequest({request:incoming(),params:{action:slug},env:{...env,...overrides}})
+ let response
+ let calls=0
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return response})
+ response=new Response(null,{status:302,headers:{Location:'https://other.invalid'}})
+ const redirect=await call()
+ assert.equal(redirect.status,503)
+ assert.equal(redirect.headers.get('X-Terreno-Ingress-Stage'),'upstream_redirect')
+ assert.equal(calls,1)
+ response=new Response('<html>contenido no público</html>',{status:502})
+ const invalid=await call()
+ assert.equal(invalid.status,503)
+ assert.equal(invalid.headers.get('X-Terreno-Ingress-Stage'),'upstream_response')
+ assert.equal((await invalid.text()).includes('contenido no público'),false)
+ const missing=await call({TERRENO_INGRESS_SECRET:undefined})
+ assert.equal(missing.status,503)
+ assert.equal(missing.headers.get('X-Terreno-Ingress-Stage'),'sign')
+ assert.equal(calls,2)
 })

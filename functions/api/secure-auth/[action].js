@@ -16,12 +16,27 @@ export async function onRequest({request,params,env}){
  if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash||base.pathname!=='/'||!base.hostname.endsWith('.supabase.co')||base.hostname==='xshskpzrkiieyfowalxz.supabase.co')return json(503,'Ingreso no configurado')
  const parsed=await leerJsonLimitado(request,1024)
  if(parsed.status!==200)return json(parsed.status,'Solicitud inválida')
+ // Never expose exception messages, request contents, signing material or IPs.
+ const failure=(phase,upstreamStatus)=>{
+  console.warn(JSON.stringify({event:'terreno.ingress.v2',phase,...(upstreamStatus?{upstream_status:upstreamStatus}:{})}))
+  return Response.json({ok:false,error:'Servicio de acceso no disponible'},{status:503,headers:{'Cache-Control':'no-store','X-Terreno-Ingress-Stage':phase}})
+ }
+ let phase='sign'
+ let timer
  try{
   const headers=await firmarIngreso(env.TERRENO_INGRESS_SECRET,ip,slug,parsed.body)
-  const response=await fetch(base.origin+'/functions/v1/'+slug,{method:'POST',redirect:'error',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(parsed.body),signal:AbortSignal.timeout(15000)})
-  const result=await response.json()
+  phase='fetch'
+  const controller=new AbortController()
+  timer=setTimeout(()=>controller.abort(),15000)
+  // Manual redirects never forward the signed request to an unvalidated host.
+  const response=await fetch(base.origin+'/functions/v1/'+slug,{method:'POST',redirect:'manual',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(parsed.body),signal:controller.signal})
+  if(response.status>=300&&response.status<400)return failure('upstream_redirect',response.status)
+  phase='decode'
+  const result=await response.json().catch(()=>null)
+  if(!result||typeof result!=='object'||Array.isArray(result))return failure('upstream_response',response.status)
   const out=new Headers({'Cache-Control':'no-store','Content-Type':'application/json'})
   for(const name of ['Retry-After','X-Request-Id'])if(response.headers.has(name))out.set(name,response.headers.get(name))
   return new Response(JSON.stringify(result),{status:response.status,headers:out})
- }catch{return json(503,'Servicio de acceso no disponible')}
+ }catch{return failure(phase)}
+ finally{if(timer!==undefined)clearTimeout(timer)}
 }
