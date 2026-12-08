@@ -1,6 +1,6 @@
 import {backendSeguro} from './services/terrenoSeguro.js'
 import ReportesPendientes from './components/ReportesPendientes.jsx'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import PermisoUbicacionGate from './components/PermisoUbicacionGate'
 
@@ -38,6 +38,7 @@ import { extraerIdDesdeQr } from './utils/qr'
 
 import { validarIdNotificacion } from './utils/validation'
 
+const Manuales = lazy(() => import('./pages/Manuales'))
 const ConsultaHistorico = lazy(() => import('./pages/ConsultaHistorico'))
 const ResumenMensual = lazy(() => import('./pages/ResumenMensual'))
 
@@ -89,6 +90,7 @@ function App({ sessionUserId,
 
   const [esVistaMovil, setEsVistaMovil] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 899px)').matches)
 
+  const [mostrarManuales, setMostrarManuales] = useState(false)
   const [mostrarConsulta, setMostrarConsulta] = useState(false)
 
   const [mostrarMonitoreo, setMostrarMonitoreo] = useState(false)
@@ -180,6 +182,7 @@ function App({ sessionUserId,
   const ultimoIdAgregadoLoteTimer = useRef(null)
 
   const irAConsulta = () => {
+    setMostrarManuales(false)
 
     if (esVistaMovil) return
 
@@ -201,6 +204,7 @@ function App({ sessionUserId,
   }
 
   const irAFormulario = () => {
+    setMostrarManuales(false)
 
     setMostrarUsuarios(false)
 
@@ -221,6 +225,7 @@ function App({ sessionUserId,
   }
 
   const irAResumenMensual = () => {
+    setMostrarManuales(false)
     if (esVistaMovil) return
     setMostrarResumenMensual(true)
     setMostrarConsulta(false)
@@ -233,6 +238,7 @@ function App({ sessionUserId,
   }
 
   const irAMonitoreo = () => {
+    setMostrarManuales(false)
 
     setMostrarUsuarios(false)
 
@@ -314,6 +320,7 @@ function App({ sessionUserId,
   }, [sessionUserId])
 
   const irAUsuarios = () => {
+    setMostrarManuales(false)
 
     if (esVistaMovil || !esAdmin) return
 
@@ -831,7 +838,7 @@ function App({ sessionUserId,
   useEffect(() => {
 
     const abrir = () => {
-
+      setMostrarManuales(false)
       setMostrarArbolCodigos(true)
 
       setMostrarConsulta(false)
@@ -856,6 +863,22 @@ function App({ sessionUserId,
 
   }, [])
 
+  const irAManuales = useCallback(() => {
+    setMostrarUsuarios(false)
+    setMostrarArbolCodigos(false)
+    setMostrarConsulta(false)
+    setMostrarResumenMensual(false)
+    setMostrarMonitoreo(false)
+    setMenuAbierto(false)
+    setScannerIndividualAbierto(false)
+    setScannerLoteAbierto(false)
+    setMostrarManuales(true)
+  }, [])
+  useEffect(() => {
+    window.addEventListener('abrir-manuales', irAManuales)
+    return () => window.removeEventListener('abrir-manuales', irAManuales)
+  }, [irAManuales])
+
   return (
 
     // bg red-50
@@ -868,6 +891,8 @@ function App({ sessionUserId,
 
       {!esVistaMovil && <MenuLateral
 
+        vistaManuales={mostrarManuales}
+        onIrManuales={irAManuales}
         vistaConsulta={mostrarConsulta}
         vistaResumenMensual={mostrarResumenMensual}
         onIrResumenMensual={irAResumenMensual}
@@ -986,7 +1011,7 @@ function App({ sessionUserId,
 
         ) : null} */}
 
-        {!mostrarConsulta && !mostrarMonitoreo && !mostrarUsuarios && !mostrarArbolCodigos && !mostrarResumenMensual && (
+        {!mostrarManuales && !mostrarConsulta && !mostrarMonitoreo && !mostrarUsuarios && !mostrarArbolCodigos && !mostrarResumenMensual && (
          <>
        <button
 
@@ -1173,7 +1198,9 @@ function App({ sessionUserId,
 
         />
 
-        {!esVistaMovil && mostrarUsuarios && esAdmin ? (
+        {mostrarManuales ? (
+          <Suspense fallback={<p role="status">Cargando…</p>}><Manuales onVolver={irAFormulario} /></Suspense>
+        ) : !esVistaMovil && mostrarUsuarios && esAdmin ? (
 
           <Suspense fallback={<p role="status">Cargando…</p>}><GestionUsuarios onVolver={irAFormulario} /></Suspense>
 

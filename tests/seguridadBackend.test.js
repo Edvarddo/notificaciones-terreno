@@ -42,3 +42,14 @@ test('solicitudes excesivas por bytes o content-length son rechazadas antes de e
  assert.equal((await x.handler(req(valid,'Bearer test',{'Content-Type':'application/json-invalid'}))).status,415)
  assert.equal(x.calls.length,0)
 })
+
+test('manuales: solo IDs y formatos conocidos, sin rutas arbitrarias',()=>{
+ for(const id of ['terreno','carabineros'])for(const formato of ['pdf','docx'])assert.ok(validateAction({action:'obtener_manual',payload:{id,formato}}))
+ for(const payload of [{id:'../privado',formato:'pdf'},{id:'terreno',formato:'exe'},{id:'terreno',formato:'pdf',path:'otro'}])assert.equal(validateAction({action:'obtener_manual',payload}),null)
+})
+test('manuales: no se emite enlace sin sesión válida',async()=>{
+ const body={action:'obtener_manual',payload:{id:'terreno',formato:'docx'}}
+ const missing=setup();assert.equal((await missing.handler(req(body,null))).status,401);assert.equal(missing.calls.length,0)
+ const expired=setup({...session,session_expires_at:'2000-01-01'});assert.equal((await expired.handler(req(body))).status,401);assert.equal(expired.calls.length,0)
+ const valid=setup();assert.equal((await valid.handler(req(body))).status,200);assert.deepEqual(valid.calls,[[actor,'obtener_manual',body.payload]])
+})

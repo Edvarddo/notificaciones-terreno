@@ -20,6 +20,9 @@ export function validateAction(body) {
   if (!object(body) || !only(body,new Set(['action','payload'])) || !object(body.payload)) return null
   const p=body.payload
   switch(body.action){
+    case 'obtener_manual':
+      if (!only(p,new Set(['id','formato'])) || !['terreno','carabineros'].includes(p.id) || !['pdf','docx'].includes(p.formato)) return null
+      return {action:body.action,payload:p}
     case 'recuperar_reporte':
     case 'consultar_carga_id':
       if (!only(p,new Set(['carga_id'])) || !uuid.test(String(p.carga_id||''))) return null
