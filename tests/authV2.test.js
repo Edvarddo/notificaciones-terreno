@@ -14,7 +14,7 @@ async function load(slug,db,send,extra={}){
  const src=await readFile(new URL('../supabase/functions/'+slug+'/index.ts',import.meta.url),'utf8')
  const js=stripTypeScriptTypes(src.replace(/^import .*$/gm,''),{mode:'transform'})
  let handler
- runInNewContext(js,{Deno:{env:{get:k=>({...config,...extra})[k]},serve:f=>{handler=f}},createClient:()=>db,observarV2,verificarIngreso,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
+ runInNewContext(js,{Deno:{env:{get:k=>({...config,...extra})[k]},serve:f=>{handler=f}},createClient:()=>db,observarV2,verificarIngreso,createAccessGuard,crearTokenV2,hashTokenV2,hashCodigoV2,codigoAleatorioV2,leerSolicitudOTP,fetch:send,crypto,AbortSignal,TextEncoder,TextDecoder,Response,Request,Headers,URL,Date,Intl,btoa,atob,console:{error(){},warn(){},log(){}}})
  assert.equal(typeof handler,'function')
  return handler
 }

@@ -106,8 +106,10 @@ async function sendEmail(
   const safeCode = escapeHtml(code)
   const expiresAtHuman = formatChileDate(expiresAt)
 
+  if(!RESEND_API_KEY||!ACCESS_CODE_FROM_EMAIL)throw new Error('mail_config_missing')
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: {
       Authorization: `Bearer ${RESEND_API_KEY}`,
       'Content-Type': 'application/json',
@@ -278,8 +280,11 @@ async function sendEmail(
   })
 
   if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`Resend error ${res.status}: ${text}`)
+    const result=await res.json().catch(()=>null)
+    const msg=typeof result?.message==='string'?result.message.toLowerCase():''
+    const category=msg.includes('testing emails')||msg.includes('test email')?'test_recipient_restricted':msg.includes('domain')&&msg.includes('verif')?'domain_unverified':res.status===401?'api_key_invalid':res.status===403?'provider_forbidden':res.status===429?'provider_limit':res.status>=500?'provider_unavailable':'provider_rejected'
+    console.warn(JSON.stringify({event:'terreno.otp.mail_failure.v2',status:res.status,category}))
+    throw new Error('mail_provider_rejected')
   }
 }
 
@@ -296,6 +301,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
     })
   }
 
+  let phase='request'
   try {
     if (req.method !== 'POST') {
       return new Response(
@@ -325,6 +331,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
     const limited=await limitResponse(String(userId || ''),'solicitar',corsHeaders,ingreso.bucket)
     if(limited) return limited
 
+    phase='user_lookup'
     const { data: user, error: userError } = await supabase
       .from('users')
       .select('email, initials')
@@ -348,6 +355,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
       )
     }
 
+    phase='recent_request'
     const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString()
 
     const { data: recentRequest, error: recentRequestError } = await supabase
@@ -377,10 +385,12 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
         },
       )
     }
+    phase='code_generation'
     const { today, expiresAt } = getChileDayBounds()
     const code = codigoAleatorioV2()
     const codeHash = await hashCodigoV2(SIGNING_SECRET,userId,today,code)
 
+    phase='code_insert'
     const { error: insertError } = await supabase
       .from('daily_access_codes')
       .insert({
@@ -392,6 +402,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
       })
 
     if (insertError) {
+      console.warn(JSON.stringify({event:'terreno.otp.failure.v2',phase}))
 
       return new Response(
         JSON.stringify({
@@ -408,6 +419,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
       )
     }
 
+    phase='mail_send'
     try {
       await sendEmail(
         user.email,
@@ -440,6 +452,7 @@ Deno.serve(observarV2('request-daily-code-v2',async (req: Request) => {
       },
     )
   } catch (err) {
+    console.warn(JSON.stringify({event:'terreno.otp.failure.v2',phase,reason:err instanceof Error&&err.message==='mail_config_missing'?'config_missing':err instanceof Error&&err.message==='mail_provider_rejected'?'provider_rejected':'unexpected'}))
 
     return new Response(
       JSON.stringify({
