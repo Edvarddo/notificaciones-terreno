@@ -65,7 +65,7 @@ async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
       for(const row of p.payload.filas)registros.unshift({...row,carga_id:row.carga_id||activeId,id:registros.length+1})
       return reply({ok:true,data:{resultado:{count:p.payload.filas.length,...(p.payload.asignar_carga?{carga_id:activeId}:{})},reutilizado:false}})
     }
-    if(p.action==='listar_reportes')return reply({ok:true,data:[{carga_id:C,fecha,estado:reportStatus}]})
+    if(p.action==='listar_reportes')return reply({ok:true,data:[{carga_id:C,fecha,numero_carga:1,notificaciones:2,usuario:'QA',cerrada_en:fecha+'T15:00:00Z',enviado_en:reportStatus==='enviado'?fecha+'T15:00:01Z':null,estado:reportStatus}]})
     if(p.action==='recuperar_reporte'){reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
     if(p.action==='cerrar_carga'){active=false;reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
   }
@@ -169,19 +169,22 @@ test('registro individual y recuperación del panel de reportes en la interfaz s
  await expect.poll(()=>req.secure.includes('replay_offline')).toBe(true)
  const saved=req.payloads.find(p=>p.action==='replay_offline').payload
  expect(saved.propietario).toBe(A);expect(saved.filas[0].id_notificacion).toBe('87654321');expect(saved.filas[0].carga_id).toBe(C)
- await page.getByRole('button',{name:'Estado de reportes de cierre'}).click()
+ await page.getByRole('button',{name:'Reportes enviados por correo Historial de cargas finalizadas'}).click()
  await expect(page.getByText('Pendiente de envío',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Procesar reporte pendiente'}).click()
- await expect(page.getByText('Aceptado por proveedor',{exact:true})).toBeVisible()
- await expect(page.getByText('Aceptado por proveedor',{exact:true})).toHaveClass(/estado-enviado/)
+ await expect(page.getByText('Enviado',{exact:true})).toBeVisible()
+ await expect(page.getByText('Enviado',{exact:true})).toHaveClass(/estado-enviado/)
+ await expect(page.getByText('Carga N.º 1 · QA',{exact:true})).toBeVisible()
+ await expect(page.getByText('2 notificaciones · Archivo Excel',{exact:true})).toBeVisible()
+ await expect(page.getByText(/Correo enviado:/)).toBeVisible()
  await expect(page.getByRole('button',{name:'Actualizar reportes'})).toBeVisible()
  await page.setViewportSize({width:390,height:844})
  await expect(page.getByRole('button',{name:'Actualizar reportes'})).toBeVisible()
  const geometry=await page.locator('.reportes-cierre').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,refresh:el.querySelector('.reportes-cierre-actualizar').getBoundingClientRect().height}))
  expect(geometry.scroll).toBeLessThanOrEqual(geometry.width+1)
  expect(geometry.refresh).toBeGreaterThanOrEqual(44)
- await page.getByRole('button',{name:'Estado de reportes de cierre'}).click()
- await expect(page.getByText('Aceptado por proveedor',{exact:true})).toBeHidden()
+ await page.getByRole('button',{name:'Reportes enviados por correo Historial de cargas finalizadas'}).click()
+ await expect(page.getByText('Enviado',{exact:true})).toBeHidden()
  expect(req.rest).toEqual([])
 })
 

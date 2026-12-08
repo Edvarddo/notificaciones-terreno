@@ -26,13 +26,20 @@ begin
  if p_action='listar_reportes' then
    v_fecha:=(p_payload->>'fecha')::date;
    if v_fecha is null then raise exception 'Fecha requerida' using errcode='22023'; end if;
-   return (select coalesce(jsonb_agg(jsonb_build_object(
+   return (with cargas_visibles as (
+     select c.*,row_number() over(order by c.creada_en asc,c.id asc) as numero_carga
+     from public.cargas_terreno c
+     where c.fecha_certificacion=v_fecha and (c.user_id=p_actor or v_role='admin')
+   )
+   select coalesce(jsonb_agg(jsonb_build_object(
      'carga_id',r.carga_id,'fecha',c.fecha_certificacion,'cerrada_en',c.cerrada_en,
+     'numero_carga',c.numero_carga,'enviado_en',r.enviado_en,
+     'notificaciones',case when jsonb_typeof(r.snapshot->'registros')='array' then jsonb_array_length(r.snapshot->'registros') else null end,
+     'usuario',r.snapshot->'usuario'->>'initials',
      'estado',case when r.estado='enviando' and r.iniciado_en<clock_timestamp()-interval '10 minutes' then 'revision' else r.estado end,
      'proveedor_confirmado',r.proveedor_id is not null
-   ) order by c.cerrada_en desc),'[]'::jsonb)
-   from public.terreno_reportes_v2 r join public.cargas_terreno c on c.id=r.carga_id
-   where c.fecha_certificacion=v_fecha and (c.user_id=p_actor or v_role='admin'));
+   ) order by c.cerrada_en desc,c.id desc),'[]'::jsonb)
+   from public.terreno_reportes_v2 r join cargas_visibles c on c.id=r.carga_id);
  elsif p_action='recuperar_reporte' then
    select * into v_carga from public.cargas_terreno where id=(p_payload->>'carga_id')::uuid for share;
    if not found or (v_carga.user_id is distinct from p_actor and v_role<>'admin') then raise exception 'No autorizado' using errcode='42501'; end if;

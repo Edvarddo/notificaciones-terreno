@@ -82,3 +82,9 @@
  .reportes-cierre-fila { padding: 9px 10px; }
 }
 @media(prefers-reduced-motion: reduce){ .reportes-cierre-chevron { transition: none; } }
+
+.reportes-cierre-toggle .reportes-cierre-titulo { display: grid; gap: 3px; line-height: 1.3; }
+.reportes-cierre-titulo small { font-weight: 400; font-size: 12px; color: #526577; }
+.reportes-cierre-datos { display: grid; gap: 3px; min-width: 0; }
+.reportes-cierre-datos span { font-size: 12px; color: #526577; line-height: 1.4; }
+.reportes-cierre-resumen { align-items: flex-start; }
