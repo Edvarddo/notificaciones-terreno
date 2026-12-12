@@ -5,12 +5,12 @@ const token='v2.'+'a'.repeat(64)
 const rows=[
  {id:1,id_notificacion:'12345678',fecha_certificacion:fecha,codigo_lote:'L1',codigo:'D2',hora:'0900',observacion:'.',es_no_urbana:false,latitud:-22.46,longitud:-68.93,carga_id:C},
  {id:2,id_notificacion:'12345679',fecha_certificacion:fecha,codigo_lote:'L2',codigo:'E1',hora:'0910',observacion:'.',es_no_urbana:true,latitud:-22.48,longitud:-68.95,carga_id:C}]
-async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
+async function mock(page,{loggedIn=false,initialActive=true,admin=false,initialRows=rows,enforceUnique=false}={}){
  const requests={rest:[],secure:[],auth:[],payloads:[]}
  let revoked=false,reportStatus='pendiente',active=initialActive
  const newLoad='20000000-0000-4000-8000-000000000002'
  let activeId=C
- const registros=initialActive?structuredClone(rows):[]
+ const registros=initialActive?structuredClone(initialRows):[]
  await page.clock.setFixedTime(new Date(fecha+'T15:00:00Z'))
  await page.addInitScript(()=>localStorage.setItem('gps_inicializado','true'))
  if(loggedIn)await page.addInitScript(({A,token})=>{localStorage.setItem('daily_access_user_id',A);localStorage.setItem('daily_access_token',token)},{A,token})
@@ -61,13 +61,14 @@ async function mock(page,{loggedIn=false,initialActive=true,admin=false}={}){
     if(p.action==='existe_notificacion')return reply({ok:true,data:{existe:registros.some(r=>r.id_notificacion===p.payload.id_notificacion)}})
     if(p.action==='crear_carga')return reply({ok:true,data:{id:C,estado:'activa',user_id:A,fecha_certificacion:fecha}})
     if(p.action==='replay_offline'){
+      if(enforceUnique&&p.payload.filas.some(f=>f.id_notificacion&&registros.some(r=>r.id_notificacion===f.id_notificacion&&r.fecha_certificacion===f.fecha_certificacion)))return reply({ok:false,error:'Registro duplicado',code:'23505'},409)
       if(p.payload.asignar_carga===true&&!active){active=true;activeId=newLoad}
       for(const row of p.payload.filas)registros.unshift({...row,carga_id:row.carga_id||activeId,id:registros.length+1})
       return reply({ok:true,data:{resultado:{count:p.payload.filas.length,...(p.payload.asignar_carga?{carga_id:activeId}:{})},reutilizado:false}})
     }
     if(p.action==='listar_reportes')return reply({ok:true,data:[{carga_id:C,fecha,numero_carga:1,notificaciones:2,usuario:'QA',cerrada_en:fecha+'T15:00:00Z',enviado_en:reportStatus==='enviado'?fecha+'T15:00:01Z':null,estado:reportStatus}]})
     if(p.action==='recuperar_reporte'){reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
-    if(p.action==='cerrar_carga'){active=false;reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
+    if(p.action==='cerrar_carga'){requests.snapshot=structuredClone(registros);active=false;reportStatus='enviado';return reply({ok:true,data:{carga_id:C,estado:reportStatus}})}
   }
   return reply({ok:false,error:'No mock'},404)
  })
@@ -296,3 +297,35 @@ test('conflicto persistente se revisa sin reinsertar ni borrar registros del ser
  await expect(page.getByText('Cola de sincronización',{exact:true})).toHaveCount(0)
  expect(req.payloads.filter(p=>['replay_offline','insertar','eliminar','actualizar'].includes(p.action))).toHaveLength(0)
 })
+
+for(const diferente of [false,true]){
+ test('incidente D2: tres registros '+(diferente?'con diferencias':'equivalentes')+' y cierre sin pérdida',async({page})=>{
+  const originales=Array.from({length:3},(_,i)=>({...rows[0],id:i+1,id_notificacion:String(88000001+i),codigo_lote:'original-D2'}))
+  const req=await mock(page,{loggedIn:true,initialRows:originales,enforceUnique:true})
+  const queue=await readFile(new URL('../../src/lib/offlineQueue.js',import.meta.url),'utf8')
+  await page.route('**/__qa/queue.js',route=>route.fulfill({contentType:'application/javascript',body:queue}))
+  await page.goto('/')
+  await expect(page.getByPlaceholder('Ej: 18099912')).toBeVisible()
+  await page.evaluate(async({A,originales,diferente})=>{
+   const q=await import('/__qa/queue.js')
+   await q.agregarOperacionPendiente({tipo:'guardarLote',propietario:A,operacion_id:crypto.randomUUID(),payload:{filas:originales.map(({id,...r})=>({...r,codigo_lote:'nuevo-D2',...(diferente?{latitud:-22.5}: {})}))}})
+  },{A,originales,diferente})
+  await page.reload()
+  await expect.poll(()=>req.payloads.filter(p=>p.action==='replay_offline').length).toBe(1)
+  if(diferente){
+   await expect(page.getByRole('button',{name:'Revisar registros ya guardados'})).toBeVisible()
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+   await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+   await page.waitForTimeout(1800)
+   expect(req.payloads.filter(p=>p.action==='replay_offline')).toHaveLength(1)
+   page.once('dialog',async d=>{expect(d.message()).toContain('latitud');await d.accept()})
+   await page.getByRole('button',{name:'Revisar registros ya guardados'}).click()
+  }
+  await expect(page.getByText('Cola de sincronización',{exact:true})).toHaveCount(0)
+  await page.getByRole('button',{name:'Finalizar carga',exact:true}).click()
+  await page.getByRole('button',{name:'Finalizar',exact:true}).click()
+  await expect.poll(()=>req.payloads.filter(p=>p.action==='cerrar_carga').length).toBe(1)
+  expect(req.snapshot).toEqual(originales)
+  expect(req.payloads.filter(p=>['insertar','eliminar','actualizar'].includes(p.action))).toHaveLength(0)
+ })
+}
