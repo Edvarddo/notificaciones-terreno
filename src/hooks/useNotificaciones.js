@@ -1,5 +1,5 @@
 import { backendSeguro, mutacionSegura } from '../services/terrenoSeguro.js'
-import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo, fechaAsignable, puedeAsignarAutomaticamente } from '../utils/offlineSeguro.js'
+import { prepararOperacionOffline, sincronizarOperacionSegura, registrarConRecibo, fechaAsignable, puedeAsignarAutomaticamente, esConflictoDuplicado, esPendienteEnConflicto, compararRegistrosPendientes } from '../utils/offlineSeguro.js'
 import { SOLO_LECTURA, MENSAJE_SOLO_LECTURA } from '../utils/soloLectura.js'
 import { ejecutarActualizacionesLote } from '../utils/actualizacionesLote.js'
 import { calcularEstadisticas } from '../utils/estadisticas.js'
@@ -66,6 +66,7 @@ function useNotificaciones({
   })
   const { showToast } = useToast()
   const sincronizandoPendientesRef = useRef(false)
+  const guardandoLoteRef = useRef(false)
   const contextoSyncRef=useRef({sessionUserId,fechaCertificacion})
   contextoSyncRef.current={sessionUserId,fechaCertificacion}
 
@@ -143,9 +144,14 @@ function useNotificaciones({
   }
 
   const guardarPendiente = op => agregarOperacionPendiente(backendSeguro ? prepararOperacionOffline(op,sessionUserId) : op)
+  const consultarCargaPropia=async(fecha,cargaId)=>{
+    const carga=await obtenerCargaPorId(cargaId)
+    if(!carga||carga.user_id!==sessionUserId||carga.fecha_certificacion!==fecha)throw Error('No se pudo verificar la carga propia')
+    return obtenerRegistros(fecha,cargaId)
+  }
   const registrarSeguro = op => registrarConRecibo(op,sessionUserId,{
     persist:agregarOperacionPendiente,remove:eliminarOperacionPendiente,
-    update:actualizarOperacionPendiente,send:mutacionSegura,
+    update:actualizarOperacionPendiente,send:mutacionSegura,consultar:consultarCargaPropia,
   })
 
 
@@ -173,6 +179,7 @@ function useNotificaciones({
           '',
         attempts: Number(pendiente.attempts || 0),
         lastError: pendiente.lastError || '',
+        conflicto: backendSeguro && pendiente.propietario===sessionUserId && esPendienteEnConflicto(pendiente),
       }))
     )
 
@@ -217,7 +224,7 @@ function useNotificaciones({
     try {
       const pendientes = await refrescarPendientesSync()
 
-      if (!pendientes.length) return
+      if (!pendientes.length || (backendSeguro && pendientes.every(esPendienteEnConflicto))) return
       setSincronizandoPendientes(true)
 
       let sincronizados = 0
@@ -226,6 +233,7 @@ function useNotificaciones({
       for (const pendiente of pendientes) {
         if(!actorVigente()||!navigator.onLine)break
         if (pendiente.tipo !== 'guardarRegistro' && pendiente.tipo !== 'guardarLote') continue
+        if (backendSeguro && esPendienteEnConflicto(pendiente)) continue
 
         try {
           if (backendSeguro) {
@@ -236,7 +244,7 @@ function useNotificaciones({
               if(!operacion)continue
             }
             if(!actorVigente())break
-            const resultado=await sincronizarOperacionSegura(operacion,sessionUserId,mutacionSegura)
+            const resultado=await sincronizarOperacionSegura(operacion,sessionUserId,mutacionSegura,consultarCargaPropia)
             if(resultado.estado!=='confirmado'){
               errores += 1
               continue
@@ -262,6 +270,7 @@ function useNotificaciones({
               attempts: Number(pendiente.attempts || 0) + 1,
               lastTriedAt: Date.now(),
               lastError: mensajeError || 'Error de sincronizacion',
+              lastErrorCode: esConflictoDuplicado(error)?'23505':null,
             }).catch(() => { })
           }
         }
@@ -306,6 +315,34 @@ function useNotificaciones({
       sincronizandoPendientesRef.current = false
       setSincronizandoPendientes(false)
     }
+  }
+
+  const revisarConflictoPendiente=async(id)=>{
+    if(!backendSeguro||SOLO_LECTURA||sincronizandoPendientesRef.current)return
+    sincronizandoPendientesRef.current=true
+    setSincronizandoPendientes(true)
+    try{
+      const actorVigente=()=>contextoSyncRef.current.sessionUserId===sessionUserId&&localStorage.getItem('daily_access_user_id')===sessionUserId
+      const op=(await obtenerOperacionesPendientes()).find(p=>p.id===id)
+      if(!actorVigente()||!op||op.propietario!==sessionUserId||!esPendienteEnConflicto(op))return
+      const filas=op.tipo==='guardarRegistro'?[op.payload]:op.payload?.filas
+      if(!filas?.length||!filas.every(f=>f.carga_id&&f.carga_id===filas[0].carga_id&&f.fecha_certificacion===filas[0].fecha_certificacion))throw Error('Este lote requiere revisión de soporte; no se descartó ningún dato.')
+      const carga=await obtenerCargaPorId(filas[0].carga_id)
+      if(!carga||carga.user_id!==sessionUserId)throw Error('No se puede verificar la carga propia.')
+      const comparar=async()=>compararRegistrosPendientes(filas,await obtenerRegistros(filas[0].fecha_certificacion,filas[0].carga_id))
+      const revision=await comparar()
+      if(!actorVigente())return
+      if(!revision.completo)throw Error('Hay registros que no se encontraron en esta carga. No se descartó el lote; requiere revisión de soporte.')
+      const detalle=revision.detalles.map(d=>d.id+': '+(d.campos.length?'diferencias en '+d.campos.join(', '):'ya guardado')).join('\n')
+      if(!window.confirm('Todos estos registros ya existen en tu carga:\n'+detalle+'\n\n¿Conservar los datos del servidor y retirar únicamente esta operación de la cola? No se eliminará ninguna notificación.'))return
+      const actual=await comparar()
+      if(!actorVigente()||!actual.completo||JSON.stringify(actual)!==JSON.stringify(revision))throw Error('Los registros cambiaron durante la revisión. Vuelve a revisar.')
+      await eliminarOperacionPendiente(id)
+      await refrescarPendientesSync()
+      showToast('Operación conciliada. Se conservaron los registros guardados.','success')
+      await cargar()
+    }catch(error){setErrorMsg(error?.message||'No se pudo revisar el conflicto')}
+    finally{sincronizandoPendientesRef.current=false;setSincronizandoPendientes(false)}
   }
 
   const confirmarAsignacionPendiente=async(id)=>{
@@ -884,7 +921,15 @@ function useNotificaciones({
     return { ok: true }
   }
 
-  const guardarLoteRegistros = async ({
+  const guardarLoteRegistros = async (args) => {
+    if(guardandoLoteRef.current)return {ok:false,error:'El lote ya se está guardando'}
+    guardandoLoteRef.current=true
+    setGuardandoLote(true)
+    try{return await guardarLoteRegistrosInterno(args)}
+    finally{guardandoLoteRef.current=false;setGuardandoLote(false)}
+  }
+
+  const guardarLoteRegistrosInterno = async ({
     idsTemporales,
     horaLote,
     codigoLote,
@@ -1114,8 +1159,6 @@ function useNotificaciones({
       }
     }
 
-    setGuardandoLote(true)
-
     try {
       if(backendSeguro){
         const r=await registrarSeguro({tipo:'guardarLote',payload:{filas:filasOnline}})
@@ -1172,8 +1215,6 @@ function useNotificaciones({
       showToast(msg, 'error')
       await onBeforeError?.()
       return { ok: false, error: msg }
-    } finally {
-      setGuardandoLote(false)
     }
   }
 
@@ -1371,7 +1412,16 @@ function useNotificaciones({
       return { ok: false, error: msg }
     }
 
-    if (pendientesSync > 0 || sincronizandoPendientes) {
+    let pendientesReales
+    try{
+      const todos=await obtenerOperacionesPendientes()
+      pendientesReales=backendSeguro?todos.filter(p=>p.propietario===sessionUserId||!p.propietario):todos
+    }catch{
+      const msg='No se pudo comprobar la cola local. No se cerró la carga.'
+      setErrorMsg(msg)
+      return {ok:false,error:msg}
+    }
+    if (guardandoLoteRef.current || sincronizandoPendientesRef.current || pendientesReales.length > 0) {
       const msg = 'Hay operaciones pendientes de sincronización. Conéctate y sincroniza antes de finalizar.'
       setErrorMsg(msg)
       return { ok: false, error: msg }
@@ -1440,6 +1490,7 @@ function useNotificaciones({
     pendientesDetalle,
     pendientesPorTipo,
     confirmarAsignacionPendiente,
+    revisarConflictoPendiente,
     cargaFinalizada,
     setMensaje,
     setErrorMsg,

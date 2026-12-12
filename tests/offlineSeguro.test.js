@@ -73,3 +73,26 @@ test('asignación automática únicamente sin carga, mismo usuario y día de Chi
  const mixed={...pending,tipo:'guardarLote',payload:{filas:[pending.payload,{...pending.payload,fecha_certificacion:'2026-12-06'}]}}
  assert.equal(puedeAsignarAutomaticamente(mixed,a,'2026-12-07'),false)
 })
+
+test('duplicado de lote equivalente se concilia sin volver a insertar',async()=>{
+ const f={...fila,id_notificacion:'12345678',codigo_lote:'lote-original',latitud:1,longitud:2}
+ const g={...f,id_notificacion:'12345679'}
+ const p=prepararOperacionOffline({tipo:'guardarLote',payload:{filas:[f,g]}},a,()=>id)
+ const error=Object.assign(Error('Registro duplicado'),{code:'23505'})
+ let llamadas=0
+ const send=async()=>{llamadas++;throw error}
+ const stored=[{...f,codigo_lote:'lote-guardado'},{...g,codigo_lote:'lote-guardado'}]
+ const r=await sincronizarOperacionSegura(p,a,send,async(fecha,carga)=>{assert.equal(fecha,f.fecha_certificacion);assert.equal(carga,f.carga_id);return stored})
+ assert.equal(r.conciliado,true);assert.equal(llamadas,1)
+ for(const registros of [[stored[0]],[{...stored[0],latitud:3},stored[1]],[{...stored[0],carga_id:b},stored[1]],[{...stored[0],codigo_lote:'otro'},stored[1]]]){
+   await assert.rejects(sincronizarOperacionSegura(p,a,send,async()=>registros),/Registro duplicado/)
+ }
+})
+test('conflicto permanente queda marcado para revisión y no se pierde el lote',async()=>{
+ const {registrarConRecibo,esPendienteEnConflicto}=await import('../src/utils/offlineSeguro.js')
+ let estado,eliminadas=0
+ const r=await registrarConRecibo({tipo:'guardarRegistro',payload:fila},a,{persist:async()=>1,remove:async()=>eliminadas++,update:async(i,x)=>estado=x,send:async()=>{throw Object.assign(Error('Registro duplicado'),{code:'23505'})},crearId:()=>id})
+ assert.equal(r.estado,'pendiente');assert.equal(eliminadas,0);assert.ok(esPendienteEnConflicto(estado))
+ assert.ok(esPendienteEnConflicto({lastError:'Registro duplicado'}))
+ assert.ok(!esPendienteEnConflicto({lastError:'Network error'}))
+})
